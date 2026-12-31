@@ -6,7 +6,6 @@ import { ColorPicker, IconPicker } from './forms'
 import { useMoments } from './Moment'
 import { say, Sheet } from './ui'
 
-const icons = ['⚽', '🎶', '🧳', '🍽️', '💛', '✨', '🎭', '🎬', '🏒', '⛰️', '🏕️', '🎂', '🎁', '🍻', '🏛️', '🎨', '📚', '🚲', '🐾', '🏆']
 
 export function TypeSettings() {
   const data = useMoments()
@@ -39,7 +38,7 @@ function TypeForm({ type, order, onClose }: { type: MomentType | null; order: nu
     <Sheet title={type ? 'Edit type' : 'New type'} onClose={onClose}>
       <form onSubmit={async e => { e.preventDefault(); if (!ok) return; await saveType({ ...f, name: f.name.trim(), icon: f.icon.trim() }, type?.id); onClose() }}>
         <label className="field">Name<input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
-        <IconPicker value={f.icon} options={icons} onChange={icon => setF({ ...f, icon })} />
+        <IconPicker value={f.icon} onChange={icon => setF({ ...f, icon })} />
         <ColorPicker value={f.color} onChange={color => setF({ ...f, color })} />
         <button className="primary wide" disabled={!ok}>Save type</button>
         {type && <button type="button" className="danger wide" onClick={async () => {

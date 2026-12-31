@@ -10,7 +10,6 @@ import { LabelSettings, StorageSettings, TypeSettings } from './MomentSettings'
 import { VibeSettings } from './Vibes'
 import { say, Sheet, useHabits } from './ui'
 
-const icons = ['💪', '🏃', '🚶', '🚴', '🏊', '⚽', '🧘', '😴', '📖', '🎮', '📺', '🎲', '✍️', '🎸', '🎨', '🌱', '🍎', '💧', '☕', '🍺', '🧹', '📞', '⭐']
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export function Settings() {
@@ -105,7 +104,7 @@ function HabitForm({ habit, mode, order, onClose }: { habit: Habit | null; mode:
           <Choice value={f.mode} onChange={mode => up({ mode })} options={[['target', 'Habit'], ['record', 'Activity']]} />
           <p className="hint">{isActivity(f) ? 'Something you just want to track. No target.' : 'Something you want to build, with a target.'}</p></div>
         <label className="field">Name<input value={f.name} onChange={e => up({ name: e.target.value })} /></label>
-        <IconPicker value={f.icon} options={icons} onChange={icon => up({ icon })} />
+        <IconPicker value={f.icon} onChange={icon => up({ icon })} />
         <ColorPicker value={f.color} onChange={color => up({ color })} />
         <div className="group"><span>What do you log?</span>
           <Choice value={f.kind} onChange={kind => up({ kind })} options={[['tick', 'Just done'], ['amount', 'An amount']]} /></div>

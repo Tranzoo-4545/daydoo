@@ -84,7 +84,7 @@ try {
   assert.equal(logs().length, 2); assert.equal([...store.day_entries.values()][0].best, 'První sníh')
   // add an amount habit
   await p.getByRole('link', { name: 'Settings' }).tap(); await p.getByRole('button', { name: 'Add activity' }).tap()
-  await p.getByLabel('Name', { exact: true }).fill('Reading'); await p.getByRole('button', { name: '📖' }).tap()
+  await p.getByLabel('Name', { exact: true }).fill('Reading'); await p.getByLabel('Find an icon').fill('book'); await shot(p, '4a-icon-search'); await p.getByRole('button', { name: '📖' }).tap(); await p.getByLabel('Find an icon').fill('')
   await p.getByRole('button', { name: 'An amount' }).tap(); await p.getByLabel('Unit').fill('min'); await p.getByLabel('Usual amount').fill('20')
   await noOverflow(p); await shot(p, '4-habit-form')
   await p.getByRole('button', { name: 'Save activity' }).tap(); await p.getByText('Reading', { exact: false }).first().waitFor(); await shot(p, '5-settings')
@@ -109,6 +109,8 @@ try {
   await d.waitForFunction(() => [...document.querySelectorAll('input')].some(i => i.value === 'První sníh')); await d.waitForTimeout(400); await shot(d, '9-desktop')
   await d.getByRole('link', { name: 'Dashboard' }).click(); await d.getByRole('heading', { name: 'Activities' }).waitFor(); await d.waitForTimeout(300); await shot(d, '10-dashboard')
   await d.getByRole('link', { name: 'Settings' }).click(); await d.getByRole('button', { name: 'Add activity' }).waitFor(); await shot(d, '11-settings')
+  await d.getByRole('button', { name: 'Add activity' }).click(); await d.getByLabel('Find an icon').waitFor(); await d.waitForTimeout(300); await shot(d, '12-icons')
+  await d.getByRole('dialog').getByLabel('Any other emoji').click(); await d.keyboard.press('End'); await d.keyboard.insertText('🦊'); assert.equal(await d.getByRole('dialog').getByLabel('Any other emoji').inputValue(), '🦊')
   } else if (part === 'goals') {
   const desk = await open({ viewport: { width: 1280, height: 900 } }), d = await desk.newPage(); watch(d); d.on('dialog', x => x.accept())
   const button = (name, exact = true) => d.getByRole('button', { name, exact }), year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(new Date()).slice(0, 4)
