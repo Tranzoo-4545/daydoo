@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useLiveQuery } from 'dexie-react-hooks'
 import { addLog, db, updateLog } from './db'
 import { num } from './logic'
-import { today } from './dates'
+import { friendly, today } from './dates'
 import type { Habit } from './types'
 
 export function useToday() {
@@ -74,7 +74,8 @@ export function ToastView({ level = 0 }: { level?: number }) {
 
 export async function logHabit(h: Habit, date: string, amount = h.kind === 'amount' ? h.usual_amount : null, note = '') {
   const id = await addLog({ habit_id: h.id, date, amount, note })
-  say(`${h.name} logged${amount ? `, ${num(amount)} ${h.unit}` : ''}`, () => updateLog(id, { deleted: true }))
+  const now = today()
+  say(`${h.name} logged${amount ? `, ${num(amount)} ${h.unit}` : ''}${date === now ? '' : ` for ${friendly(date, now).replace('Yesterday', 'yesterday')}`}`, () => updateLog(id, { deleted: true }))
 }
 export function removeLog(id: string, what: string) {
   updateLog(id, { deleted: true })

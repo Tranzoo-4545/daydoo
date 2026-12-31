@@ -21,6 +21,13 @@ test('two logs on one day count once, amounts add up', () => {
   expect(summary(habit({ kind: 'amount', unit: 'min', target_type: 'amount', target_value: 90 }), logs, '2026-12-31')).toBe('35.5 of 90 min this week')
   expect(summary(habit({ mode: 'record' }), logs, '2026-12-31')).toBe('3 of the last 7 days')
 })
+test('looking back shows the whole week or month of that day', () => {
+  const logs = [log('2026-12-21'), log('2026-12-23'), log('2026-12-27'), log('2026-12-29'), log('2026-11-02')]
+  expect(summary(habit(), logs, '2026-12-22', '2026-12-31')).toBe('3 of 3 that week')
+  expect(summary(habit(), logs, '2026-12-30', '2026-12-31')).toBe('1 of 3 this week')
+  expect(summary(habit({ target_period: 'month' }), logs, '2026-12-02', '2026-12-31')).toBe('4 of 3 this month')
+  expect(summary(habit({ target_period: 'month' }), logs, '2026-11-30', '2026-12-31')).toBe('1 of 3 that month')
+})
 test('season', () => {
   expect(inSeason({ season: [5, 6] }, '2026-06-30')).toBe(true)
   expect(inSeason({ season: [5, 6] }, '2026-12-31')).toBe(false)

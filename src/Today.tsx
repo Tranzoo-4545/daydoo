@@ -11,29 +11,40 @@ import { logHabit, oneTap, removeLog, useHabits, useLogs, useToday } from './ui'
 
 export function Today() {
   const now = useToday()
+  // Null follows today, also past midnight.
+  const [picked, setPicked] = useState<string | null>(null)
+  const date = picked && picked < now ? picked : now
+  const past = date !== now
+  const pick = (d: string) => setPicked(d < now ? d : null)
   const habits = useHabits()
-  const logs = useLogs([monthStart(now), addDays(now, -7)].sort()[0])
+  const logs = useLogs([monthStart(date), addDays(date, -7)].sort()[0])
   const [sheet, setSheet] = useState<{ habit: Habit; adding: boolean } | null>(null)
   if (!habits || !logs) return null
-  const shown = habits.filter(h => isVisible(h, now))
+  const shown = habits.filter(h => isVisible(h, date))
   return (
     <main className="today">
-      <div className="head"><h1>{format(now, { weekday: 'long' })}<small>{format(now, { day: 'numeric', month: 'long' })}</small></h1>
-        <button className="primary" onClick={() => newMoment()}>Add moment</button></div>
-      <CatchUpOffer now={now} />
+      <div className="head"><h1>{format(date, { weekday: 'long' })}<small>{format(date, { day: 'numeric', month: 'long', ...(date.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }) })}</small></h1>
+        <button className="primary" onClick={() => newMoment(date)}>Add moment</button></div>
+      <div className="day-nav" role="group" aria-label="Choose a day">
+        <button aria-label="Previous day" title="Previous day" onClick={() => pick(addDays(date, -1))}>‹</button>
+        <input type="date" aria-label="Day" value={date} max={now} onChange={e => e.target.value && pick(e.target.value)} />
+        <button aria-label="Next day" title="Next day" disabled={!past} onClick={() => pick(addDays(date, 1))}>›</button>
+        {past && <button className="back" onClick={() => setPicked(null)}>Back to today</button>}
+      </div>
+      {!past && <CatchUpOffer now={now} />}
       <section className="tiles" aria-label="Habits">
-        {shown.map(h => <Tile key={h.id} habit={h} logs={logs} now={now} open={adding => setSheet({ habit: h, adding })} />)}
-        {!shown.length && <p className="empty">No habits here right now. <a href="#/settings">Add one in Settings</a></p>}
+        {shown.map(h => <Tile key={h.id + date} habit={h} logs={logs} date={date} now={now} open={adding => setSheet({ habit: h, adding })} />)}
+        {!shown.length && <p className="empty">No habits here {past ? 'for this day' : 'right now'}. <a href="#/settings">Add one in Settings</a></p>}
       </section>
-      <DayCard key={now} date={now} />
-      <MemoryCard />
-      {sheet && <HabitSheet habit={sheet.habit} date={now} adding={sheet.adding} onClose={() => setSheet(null)} />}
+      <DayCard key={date} date={date} />
+      {!past && <MemoryCard />}
+      {sheet && <HabitSheet habit={sheet.habit} date={date} adding={sheet.adding} onClose={() => setSheet(null)} />}
     </main>
   )
 }
 
-function Tile({ habit, logs, now, open }: { habit: Habit; logs: HabitLog[]; now: string; open: (adding: boolean) => void }) {
-  const done = logs.filter(l => l.habit_id === habit.id && l.date === now).sort((a, b) => (a.id < b.id ? -1 : 1))
+function Tile({ habit, logs, date, now, open }: { habit: Habit; logs: HabitLog[]; date: string; now: string; open: (adding: boolean) => void }) {
+  const done = logs.filter(l => l.habit_id === habit.id && l.date === date).sort((a, b) => (a.id < b.id ? -1 : 1))
   const total = done.reduce((a, l) => a + (l.amount ?? 0), 0)
   const press = useRef<{ timer?: ReturnType<typeof setTimeout>; long: boolean; x: number; y: number }>({ long: false, x: 0, y: 0 })
   const cancel = () => clearTimeout(press.current.timer)
@@ -51,11 +62,11 @@ function Tile({ habit, logs, now, open }: { habit: Habit; logs: HabitLog[]; now:
         onClick={e => {
           if (press.current.long && e.detail !== 0) { press.current.long = false; return }
           if (done.length || !oneTap(habit)) open(false)
-          else logHabit(habit, now)
+          else logHabit(habit, date)
         }}>
         <span className="icon" aria-hidden>{habit.icon}</span>
         <span className="name">{habit.name}</span>
-        <span className="sub">{summary(habit, logs, now)}</span>
+        <span className="sub">{summary(habit, logs, date, now)}</span>
         {done.length > 0 && <span className="mark">✓{total ? ` ${num(total)} ${habit.unit}` : done.length > 1 ? ` ${done.length}×` : ''}</span>}
       </button>
       {done.length > 0 && <button className="tile-undo" aria-label={`Undo ${habit.name}`} onClick={() => removeLog(done.at(-1)!.id, habit.name)}>Undo</button>}

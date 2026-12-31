@@ -155,7 +155,16 @@ try {
   } else {
   const desk = await open({ viewport: { width: 1280, height: 800 } }); const d = await desk.newPage(); watch(d)
   await d.goto(url); await signIn(d, 'right'); await d.getByRole('button', { name: /^Exercise/ }).click(); await d.getByRole('button', { name: 'Undo', exact: true }).waitFor(); await d.waitForTimeout(400); await shot(d, process.env.FIREFOX ? 'undo-firefox' : 'undo-chrome'); await d.getByRole('button', { name: 'Undo Exercise' }).click(); await d.getByText('Exercise removed').waitFor(); await d.getByText('1 of 3 this week').waitFor({ state: 'detached' }); await d.getByRole('button', { name: 'Undo', exact: true }).click(); await d.getByText('1 of 3 this week').waitFor(); await d.getByRole('button', { name: 'Add emojis' }).click(); await d.getByRole('button', { name: '🎉', exact: true }).click(); await d.getByLabel('Any other emoji').fill('🦔'); await d.getByRole('button', { name: 'Remove 🦔' }).waitFor(); await shot(d, process.env.FIREFOX ? 'vibes-firefox' : 'vibes-chrome'); await d.getByRole('button', { name: 'Done' }).click(); await d.getByLabel('Best thing today').fill('x'); await d.waitForTimeout(1200)
-  assert.equal(logs().length, 1)
+  // fill in earlier days from Today
+  const iso = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(Date.now() - n * 864e5)
+  await d.getByRole('button', { name: 'Previous day' }).click(); await d.getByLabel('Best thing that day').waitFor()
+  assert.equal(await d.getByLabel('Best thing that day').inputValue(), '')
+  await d.getByRole('button', { name: /^Meditation/ }).click(); await d.getByText('Meditation logged for yesterday').waitFor(); await d.getByLabel('Best thing that day').fill('včera'); await d.getByText('Saved ✓').waitFor(); await shot(d, 'past-' + port)
+  await d.getByLabel('Day', { exact: true }).fill(iso(40)); await d.getByText(/0 of 3 that week/).first().waitFor(); await d.getByRole('button', { name: 'Good' }).click(); await d.getByText('Saved ✓').waitFor()
+  await d.getByRole('button', { name: 'Add moment' }).click(); assert.equal(await d.getByLabel('Date', { exact: true }).inputValue(), iso(40)); await d.getByRole('button', { name: 'Close' }).click()
+  await d.getByRole('button', { name: 'Back to today' }).click(); await d.getByLabel('Best thing today').waitFor(); assert.equal(await d.getByLabel('Best thing today').inputValue(), 'x')
+  assert.ok(await d.getByRole('button', { name: 'Next day' }).isDisabled())
+  assert.deepEqual(logs().map(l => l.date).sort(), [iso(1), iso(0)]); assert.equal(store.day_entries.get(iso(1)).best, 'včera'); assert.equal(store.day_entries.get(iso(40)).mood, 4)
   assert.deepEqual([...store.day_entries.values()][0].vibes, ['🎉', '🦔'])
   assert.ok(store.app_settings.get('vibes').value.includes('🦔'))
   await d.getByRole('link', { name: 'Settings' }).click(); await d.getByRole('button', { name: 'Log out' }).click(); await d.getByLabel('Email').waitFor()

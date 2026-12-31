@@ -8,22 +8,24 @@ export const isVisible = (h: Habit, date: string) => !h.deleted && h.status === 
 const sum = (logs: HabitLog[]) => Math.round(logs.reduce((a, l) => a + (l.amount ?? 0), 0) * 100) / 100
 const days = (logs: HabitLog[]) => new Set(logs.map(l => l.date)).size
 
-/** Progress in the week or month so far. Several logs on one day count as one day; amounts add up. */
-export function progress(h: Habit, logs: HabitLog[], now: string) {
-  const from = h.target_period === 'week' ? weekStart(now) : monthStart(now)
-  const own = logs.filter(l => !l.deleted && l.habit_id === h.id && l.date >= from && l.date <= now)
+const samePeriod = (h: Habit, a: string, b: string) =>
+  h.target_period === 'week' ? weekStart(a) === weekStart(b) : monthStart(a) === monthStart(b)
+
+/** Progress in the week or month that contains a date, up to today. Several logs on one day count as one day; amounts add up. */
+export function progress(h: Habit, logs: HabitLog[], date: string, now = date) {
+  const own = logs.filter(l => !l.deleted && l.habit_id === h.id && l.date <= now && samePeriod(h, l.date, date))
   const byAmount = h.kind === 'amount' && h.target_type === 'amount'
   return { done: byAmount ? sum(own) : days(own), target: h.target_value, unit: byAmount ? h.unit : '' }
 }
 
-export function summary(h: Habit, logs: HabitLog[], now: string): string {
+export function summary(h: Habit, logs: HabitLog[], date: string, now = date): string {
   if (h.mode === 'target') {
-    const p = progress(h, logs, now)
-    return `${num(p.done)} of ${num(p.target)}${p.unit ? ' ' + p.unit : ''} this ${h.target_period}`
+    const p = progress(h, logs, date, now)
+    return `${num(p.done)} of ${num(p.target)}${p.unit ? ' ' + p.unit : ''} ${samePeriod(h, date, now) ? 'this' : 'that'} ${h.target_period}`
   }
-  const week = lastDays(now, 7)
+  const week = lastDays(date, 7)
   const n = days(logs.filter(l => !l.deleted && l.habit_id === h.id && week.includes(l.date)))
-  return `${n} of the last 7 days`
+  return date === now ? `${n} of the last 7 days` : `${n} of 7 days up to then`
 }
 export const num = (n: number) => String(Math.round(n * 100) / 100)
 

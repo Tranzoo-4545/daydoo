@@ -142,6 +142,8 @@ select { font: inherit; color: inherit; min-height: 44px; border-radius: 12px; b
 .stars { color: #c98a00; letter-spacing: 1px; } .stars i { font-style: normal; opacity: .28; }
 .chip { min-height: 38px; padding: 4px 14px; border-radius: 99px; font-weight: 500; }
 
+.day-nav { display: flex; flex-wrap: wrap; gap: 6px; } .day-nav input { width: 160px; } .day-nav button { font-size: 1.3rem; }
+.day-nav .back { font-size: 1rem; background: var(--sun); color: #12312e; }
 .month { margin: 14px 0; color: var(--main); }
 .day-block { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
 .day-date { display: grid; align-content: start; justify-items: center; gap: 0; background: none; padding: 4px 0; align-self: start; }
@@ -192,7 +194,7 @@ meter { width: 260px; height: 14px; }
 @media (min-width: 860px) {
   .wide-sheet { width: 720px; }
   .timeline { max-width: 900px; }
-  .today > .head { grid-column: 1 / -1; } .memory { grid-column: 1 / -1; max-width: 720px; }
+  .today > .head, .today > .day-nav { grid-column: 1 / -1; } .memory { grid-column: 1 / -1; max-width: 720px; }
   .filters input { flex: 1 1 200px; } .filters select { flex: 0 1 auto; }
   .moment:has(.cover) { grid-template-columns: 250px 1fr; } .cover { height: 100%; min-height: 168px; aspect-ratio: auto; } .cover img { position: absolute; inset: 0; }
   .title-row { grid-template-columns: 1fr 180px; }
