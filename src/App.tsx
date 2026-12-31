@@ -1,0 +1,69 @@
+import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { pendingCount } from './db'
+import { login, sync, useAutoSync, useSession } from './session'
+import { CatchUp } from './CatchUp'
+import { Settings } from './Settings'
+import { Today } from './Today'
+import { ToastView, useHash } from './ui'
+
+export function App() {
+  useAutoSync()
+  const { user } = useSession()
+  const page = useHash()
+  if (!user) return <Login />
+  const tabs = [['', '☀️', 'Today'], ['catch-up', '🗓️', 'Catch up'], ['settings', '⚙️', 'Settings']]
+  return (
+    <div className="app">
+      <nav>
+        <span className="brand"><img src={import.meta.env.BASE_URL + 'icon.svg'} alt="" />Daydoo</span>
+        {tabs.map(([h, icon, name]) => <a key={h} href={`#/${h}`} aria-current={page === h ? 'page' : undefined}><span aria-hidden>{icon}</span>{name}</a>)}
+      </nav>
+      <div className="content">
+        <SyncNote />
+        {page === 'settings' ? <Settings /> : page === 'catch-up' ? <CatchUp /> : <Today />}
+      </div>
+      <ToastView />
+    </div>
+  )
+}
+
+function SyncNote() {
+  const { online, error } = useSession()
+  const waiting = useLiveQuery(pendingCount) ?? 0
+  if (online && !error) return null
+  const saved = waiting ? `${waiting} change${waiting > 1 ? 's' : ''} saved on this device, waiting to sync` : ''
+  return (
+    <div className="sync-note" role="status">
+      <span>{online ? 'Sync is not working right now. ' : 'You are offline. '}{saved && saved + '.'}{online && error && <small>{error}</small>}</span>
+      {online && <button onClick={sync}>Try again</button>}
+    </div>
+  )
+}
+
+function Login() {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <main className="login">
+      <img src={import.meta.env.BASE_URL + 'icon.svg'} alt="" />
+      <h1>Daydoo</h1>
+      <form onSubmit={async e => {
+        e.preventDefault(); setBusy(true); setError('')
+        try { await login(email.trim(), password) }
+        catch (x) {
+          const m = x instanceof Error ? x.message : ''
+          setError(!navigator.onLine ? 'You are offline. Connect to log in.' : /invalid login/i.test(m) ? 'That email and password do not match.' : `Could not log in. ${m}`)
+          setBusy(false)
+        }
+      }}>
+        <label className="field">Email<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+        <label className="field">Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary wide" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+      </form>
+    </main>
+  )
+}

@@ -1,0 +1,107 @@
+// Drives the built app in Chrome against a stand-in server. Run both parts, side by side if you like:
+// npm run build && node scripts/e2e.mjs main <screenshot folder> ; node scripts/e2e.mjs return <screenshot folder>
+import { chromium } from 'playwright-core'
+import { preview } from 'vite'
+import assert from 'node:assert/strict'
+const part = process.argv[2], out = process.argv[3]
+const port = part === 'main' ? 4179 : 4180
+const server = await preview({ preview: { port, strictPort: true } })
+const url = `http://localhost:${port}/daydoo/`
+const store = {}
+let clock = Date.now()
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
+const exp = Math.floor(Date.now() / 1000) + 3600
+const user = { id: '00000000-0000-0000-0000-000000000001', aud: 'authenticated', email: 'a@b.c', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01' }
+const session = { access_token: `${b64({ alg: 'HS256' })}.${b64({ sub: user.id, exp })}.x`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user }
+async function mock(ctx) {
+  await ctx.route('https://*.supabase.co/**', async r => {
+    const q = r.request(), u = new URL(q.url())
+    const json = (status, body) => r.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) })
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors })
+    if (u.pathname.includes('/auth/')) {
+      if (u.pathname.endsWith('/token')) return q.postDataJSON().password === 'right' ? json(200, session) : json(400, { code: 'invalid_credentials', msg: 'Invalid login credentials' })
+      return json(200, {})
+    }
+    const t = (store[u.pathname.split('/').pop()] ??= new Map())
+    if (q.method() === 'POST') { for (const x of q.postDataJSON()) t.set(x.id, { ...t.get(x.id), ...x, updated_at: new Date(clock++).toISOString() }); return json(201, null) }
+    const since = u.searchParams.get('updated_at').slice(4), off = +(u.searchParams.get('offset') ?? 0)
+    return json(200, [...t.values()].filter(x => x.updated_at >= since).sort((a, b) => a.updated_at < b.updated_at ? -1 : 1).slice(off, off + 500))
+  })
+}
+const browser = await chromium.launch({ channel: 'chrome' })
+const problems = []
+const watch = p => { p.on('pageerror', e => problems.push(e.message)); p.on('console', m => m.type() === 'error' && !/Failed to load resource|ERR_INTERNET/.test(m.text()) && problems.push(m.text())) }
+const signIn = async (p, pw) => { await p.getByLabel('Email').fill('a@b.c'); await p.getByLabel('Password').fill(pw); await p.getByRole('button', { name: 'Log in' }).click() }
+const shot = (p, n) => out && p.screenshot({ path: `${out}/${n}.png` })
+const noOverflow = async p => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page scrolls sideways')
+const logs = () => [...(store.habit_logs?.values() ?? [])].filter(l => !l.deleted)
+const open = async o => { const c = await browser.newContext(o); c.setDefaultTimeout(8000); await mock(c); return c }
+try {
+  if (part === 'main') {
+  const ctx = await open({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+  const p = await ctx.newPage(); watch(p)
+  p.on('dialog', d => d.accept())
+  await p.goto(url)
+  await p.getByLabel('Email').waitFor()
+  assert.equal(await p.locator('nav').count(), 0)
+  await shot(p, '1-login')
+  await signIn(p, 'wrong'); await p.getByText('do not match').waitFor()
+  await signIn(p, 'right')
+  const ex = p.getByRole('button', { name: /Exercise/ })
+  await ex.waitFor()
+  await shot(p, '2-today-empty')
+  // one tap, then undo from the toast
+  await ex.tap(); await p.getByText('1 of 3 this week').waitFor()
+  await p.getByRole('button', { name: 'Undo' }).tap(); await p.getByText('1 of 3 this week').waitFor({ state: 'detached' })
+  await ex.tap(); await p.getByText('1 of 3 this week').waitFor()
+  // second tap offers undo or another
+  await ex.tap(); await p.getByRole('dialog').waitFor(); await p.getByRole('button', { name: 'Add another' }).waitFor(); await shot(p, '3-second-tap')
+  await p.getByRole('button', { name: 'Close' }).tap(); await p.getByRole('dialog').waitFor({ state: 'detached' })
+  // long press
+  const box = await p.getByRole('button', { name: /Meditation/ }).boundingBox()
+  await p.mouse.move(box.x + 40, box.y + 40); await p.mouse.down(); await p.waitForTimeout(600); await p.mouse.up()
+  await p.getByRole('dialog').waitFor(); await p.waitForTimeout(150)
+  await p.getByLabel('Note, if you like').fill('v lese'); await p.getByRole('button', { name: 'Log it' }).tap()
+  await p.getByRole('dialog').waitFor({ state: 'detached' })
+  await p.getByLabel('Best thing today').fill('První sníh'); await p.getByRole('button', { name: 'Great' }).tap()
+  await p.waitForTimeout(1200)
+  assert.equal(logs().length, 2); assert.equal([...store.day_entries.values()][0].best, 'První sníh')
+  // add an amount habit
+  await p.getByRole('link', { name: 'Settings' }).tap(); await p.getByRole('button', { name: 'Add habit' }).tap()
+  await p.getByLabel('Name', { exact: true }).fill('Reading'); await p.getByRole('button', { name: '📖' }).tap()
+  await p.getByRole('button', { name: 'An amount' }).tap(); await p.getByLabel('Unit').fill('min'); await p.getByLabel('Usual amount').fill('20')
+  await noOverflow(p); await shot(p, '4-habit-form')
+  await p.getByRole('button', { name: 'Save habit' }).tap(); await p.getByText('Reading', { exact: false }).first().waitFor(); await shot(p, '5-settings')
+  await p.getByRole('link', { name: 'Today' }).tap(); await p.getByRole('button', { name: /Reading/ }).tap(); await p.getByText('✓ 20 min').waitFor()
+  await noOverflow(p); await shot(p, '6-today')
+  await p.getByRole('link', { name: 'Catch up' }).tap(); await p.getByRole('button', { name: 'Exercise, Yesterday' }).tap(); await p.waitForTimeout(300)
+  await noOverflow(p); await shot(p, '7-catch-up'); await p.waitForTimeout(1200)
+  assert.equal(logs().length, 4)
+  // offline, including a cold start
+  await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(800)
+  await ctx.setOffline(true); await p.goto(url); await p.getByText('You are offline').waitFor()
+  await p.getByRole('button', { name: /Reading/ }).tap(); await p.getByRole('button', { name: 'Add another' }).tap(); await p.getByRole('button', { name: 'Log it' }).tap()
+  await p.getByText('1 change saved on this device').waitFor(); await shot(p, '8-offline')
+  assert.equal(logs().length, 4)
+  await ctx.setOffline(false); await p.getByText('You are offline').waitFor({ state: 'detached' }); await p.waitForTimeout(1500)
+  assert.equal(logs().length, 5)
+  // a second device sees it all
+  const desk = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' })
+  const d = await desk.newPage(); watch(d); await d.goto(url); await signIn(d, 'right'); await d.getByText('✓ 40 min').waitFor()
+  assert.equal(await d.getByLabel('Best thing today').inputValue(), 'První sníh'); await d.waitForTimeout(400); await shot(d, '9-desktop')
+  } else {
+  const desk = await open({ viewport: { width: 1280, height: 800 } }); const d = await desk.newPage(); watch(d)
+  await d.goto(url); await signIn(d, 'right'); await d.getByRole('button', { name: /Exercise/ }).click(); await d.getByLabel('Best thing today').fill('x'); await d.waitForTimeout(1200)
+  assert.equal(logs().length, 1)
+  await d.getByRole('link', { name: 'Settings' }).click(); await d.getByRole('button', { name: 'Log out' }).click(); await d.getByLabel('Email').waitFor()
+  // long gap: the offer appears once
+  for (const l of store.habit_logs.values()) { l.date = '2026-01-05'; l.updated_at = new Date(clock++).toISOString() }
+  for (const e of store.day_entries.values()) { e.deleted = true; e.updated_at = new Date(clock++).toISOString() }
+  await signIn(d, 'right'); await d.getByText('Welcome back').waitFor(); await shot(d, '10-offer')
+  await d.getByRole('button', { name: 'No thanks' }).click(); await d.reload(); await d.getByRole('button', { name: /Exercise/ }).waitFor()
+  assert.equal(await d.getByText('Welcome back').count(), 0)
+  }
+  assert.deepEqual(problems, [])
+  console.log(part, 'PASSED')
+} catch (e) { process.exitCode = 1; console.log(part, 'FAILED', e.message, problems); for (const c of browser.contexts()) for (const p of c.pages()) await shot(p, `fail-${part}`) } finally { await browser.close(); await server.close(); process.exit() }
