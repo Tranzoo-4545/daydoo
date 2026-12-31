@@ -14,6 +14,9 @@ const columns: Record<SyncTable, string[]> = {
   moment_types: ['name', 'icon', 'color', 'sort_order'],
   goals: ['title', 'type', 'why', 'area', 'start_date', 'target_date', 'status', 'drop_reason', 'done_on', 'target_value', 'unit', 'count_what', 'manual_count', 'habit_ids', 'type_ids', 'tags', 'steps', 'next_step_id'],
   moments: ['title', 'date', 'end_date', 'type_id', 'place', 'people', 'tags', 'rating', 'note', 'journal', 'cover_photo_id', 'goal_ids'],
+  measures: ['name', 'unit', 'sort_order', 'status'],
+  measure_logs: ['measure_id', 'date', 'value'],
+  decisions: ['title', 'notes', 'options', 'decide_by', 'thoughts', 'status', 'choice', 'reason', 'decided_on', 'look_back_on', 'outcome'],
   photos: ['moment_id', 'sort_order', 'width', 'height', 'size'],
 }
 const pick = (table: SyncTable, r: Record<string, unknown>) =>

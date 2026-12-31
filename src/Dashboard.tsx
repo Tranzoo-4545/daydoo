@@ -2,18 +2,22 @@ import { useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, saveSetting } from './db'
 import { addDays, format, monthStart } from './dates'
-import { coverOf, dueSoon, dueText, figures, isVisible, num, progress, summary } from './logic'
+import { coverOf, mergeOrder, dueSoon, dueText, figures, isVisible, num, progress, summary } from './logic'
 import type { Habit } from './types'
 import { BackupReminder } from './BackupSettings'
 import { amountText, Bar, newGoal, NextStep, useGoals, viewGoal } from './Goals'
+import { DayCard } from './DayCard'
+import { DecisionsDue } from './Decisions'
+import { MeasureBoxes, useMeasures } from './Measures'
 import { CatchUpOffer } from './Today'
 import { HabitSheet } from './HabitSheet'
 import { MemoryCard, newMoment, Picture, useMoments, viewMoment } from './Moment'
 import { logHabit, oneTap, removeLog, Sheet, useHabits, useLogs, useToday } from './ui'
 
 const cards: [string, string, () => ReactNode][] = [
-  ['week', 'This week', () => <Week />], ['goals', 'Goals', () => <GoalsCard />], ['moments', 'Latest moments', () => <Latest />],
-  ['numbers', 'In numbers', () => <Numbers />], ['memory', 'On this day', () => <MemoryCard />],
+  ['day', 'Your day', () => <YourDay />], ['week', 'This week', () => <Week />], ['goals', 'Goals', () => <GoalsCard />],
+  ['measures', 'Measurements', () => <MeasuresCard />], ['numbers', 'In numbers', () => <Numbers />],
+  ['decisions', 'Decisions', () => <DecisionsDue />], ['moments', 'Latest moments', () => <Latest />], ['memory', 'On this day', () => <MemoryCard />],
 ]
 type Layout = { order: string[]; hidden: string[] }
 
@@ -22,8 +26,7 @@ export function Dashboard() {
   const [arranging, setArranging] = useState(false)
   const layout = useLiveQuery(async () => ((await db.app_settings.get('dashboard'))?.value as Layout | undefined) ?? { order: [], hidden: [] })
   if (!layout) return null
-  const rank = (id: string) => { const i = layout.order.indexOf(id); return i < 0 ? 99 : i }
-  const sorted = [...cards].sort((a, b) => rank(a[0]) - rank(b[0]))
+  const sorted = mergeOrder(cards.map(c => c[0]), layout.order).map(id => cards.find(c => c[0] === id)!)
   const store = (p: Partial<Layout>) => saveSetting('dashboard', { ...layout, ...p })
   const move = (i: number, by: number) => { const o = sorted.map(c => c[0]); [o[i], o[i + by]] = [o[i + by], o[i]]; store({ order: o }) }
   return (
@@ -45,6 +48,17 @@ export function Dashboard() {
 
 const Card = ({ title, href, more, children }: { title: string; href: string; more: string; children: ReactNode }) =>
   <section className="card"><header><h2>{title}</h2><a href={href}>{more}</a></header>{children}</section>
+
+function YourDay() {
+  const now = useToday()
+  return <Card title="Your day" href="#/today" more="Other days"><DayCard key={now} date={now} /></Card>
+}
+
+function MeasuresCard() {
+  const now = useToday()
+  if (!useMeasures()?.some(m => m.status === 'active')) return null
+  return <Card title="Measurements" href="#/measures" more="Open chart"><MeasureBoxes date={now} chart /></Card>
+}
 
 function Week() {
   const now = useToday()

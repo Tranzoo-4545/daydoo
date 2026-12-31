@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { addHabit, db, getMeta, saveType, setMeta, syncTables, updatePhoto, type SyncTable } from './db'
+import { addHabit, db, getMeta, saveMeasure, saveType, setMeta, syncTables, updatePhoto, type SyncTable } from './db'
 import { starters, starterTypes } from './logic'
 import type { Row } from './types'
 
@@ -89,6 +89,10 @@ export async function syncOnce(client: SupabaseClient, userId: string) {
   if ((await db.moment_types.count()) === 0) {
     for (const { id, ...t } of starterTypes) await saveType(t, id)
     await push(client, userId, 'moment_types')
+  }
+  if ((await db.measures.count()) === 0) {
+    await saveMeasure({ name: 'Weight', unit: 'kg', sort_order: 0, status: 'active' }, 'starter-weight')
+    await push(client, userId, 'measures')
   }
   if (photoError) throw photoError
   await purgePhotos(client, userId)

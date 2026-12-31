@@ -4,6 +4,8 @@ import { db, pendingCount } from './db'
 import { login, sync, useAutoSync, useSession } from './session'
 import { CatchUp } from './CatchUp'
 import { Dashboard } from './Dashboard'
+import { DecisionLayer } from './Decisions'
+import { Measures } from './Measures'
 import { GoalLayer, Goals } from './Goals'
 import { MomentLayer } from './Moment'
 import { Settings } from './Settings'
@@ -17,18 +19,19 @@ export function App() {
   // Without a page in the address: the Dashboard on a big screen, Today on a phone.
   const page = useHash() || (matchMedia('(min-width: 860px)').matches ? 'dashboard' : 'today')
   if (!user) return <Login />
-  const tabs = [['dashboard', '🏠', 'Dashboard'], ['today', '☀️', 'Today'], ['timeline', '📖', 'Timeline'], ['goals', '🎯', 'Goals'], ['catch-up', '🗓️', 'Catch up'], ['settings', '⚙️', 'Settings']]
+  const tabs = [['dashboard', '🏠', 'Dashboard'], ['today', '☀️', 'Today'], ['timeline', '📖', 'Timeline'], ['goals', '🎯', 'Goals'], ['measures', '📈', 'Measurements'], ['catch-up', '🗓️', 'Catch up'], ['settings', '⚙️', 'Settings']]
   return (
     <div className="app">
       <nav>
         <span className="brand"><img src={import.meta.env.BASE_URL + 'icon.svg'} alt="" />Daydoo</span>
-        {tabs.map(([h, icon, name]) => <a key={h} className={h === 'catch-up' ? 'only-desktop' : undefined} href={`#/${h}`} aria-current={page === h ? 'page' : undefined}><span aria-hidden>{icon}</span>{name}</a>)}
+        {tabs.map(([h, icon, name]) => <a key={h} className={h === 'catch-up' || h === 'measures' ? 'only-desktop' : undefined} href={`#/${h}`} aria-current={page === h || (h === 'goals' && page === 'decisions') ? 'page' : undefined}><span aria-hidden>{icon}</span>{name}</a>)}
       </nav>
       <div className="content">
         <SyncNote />
-        {page === 'settings' ? <Settings /> : page === 'timeline' ? <Timeline /> : page === 'catch-up' ? <CatchUp /> : page === 'goals' ? <Goals /> : page === 'dashboard' ? <Dashboard /> : <Today />}
+        {page === 'settings' ? <Settings /> : page === 'timeline' ? <Timeline /> : page === 'catch-up' ? <CatchUp /> : page === 'goals' || page === 'decisions' ? <Goals tab={page} /> : page === 'measures' ? <Measures /> : page === 'dashboard' ? <Dashboard /> : <Today />}
       </div>
       <GoalLayer />
+      <DecisionLayer />
       <MomentLayer />
       <ToastView />
     </div>

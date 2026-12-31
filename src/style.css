@@ -246,3 +246,27 @@ input[type=checkbox] { flex: none; width: 24px; height: 24px; min-height: 0; mar
   .next-steps { grid-column: 1 / -1; max-width: 720px; }
   .slot-memory .moment:has(.cover) { grid-template-columns: 170px 1fr; }
 }
+
+/* Checked for color-blind separation on both card backgrounds; the median is also dashed. */
+:root { --mean: #008a7c; --median: #d9622b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --mean: #2aa898; --median: #e07a3f; } }
+:root[data-theme=dark] { --mean: #2aa898; --median: #e07a3f; }
+.measure { display: grid; gap: 12px; min-width: 0; } .measure-row { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 22px; }
+.measure-input { width: 130px; } .measure-input input { font-size: 1.25rem; font-weight: 700; } .measure-input input::placeholder { font-weight: 400; color: var(--soft); opacity: .6; }
+.averages { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; } .averages b { font-size: 1.25rem; } .averages small { color: var(--soft); }
+.key { display: inline-block; width: 16px; margin-right: 7px; vertical-align: middle; border-top: 3px solid var(--mean); } .key.median { border-top: 3px dashed var(--median); }
+.reading-key { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--soft); opacity: .55; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .9rem; color: var(--soft); }
+.chart { position: relative; width: 100%; min-width: 0; touch-action: pan-y; } .chart svg { display: block; max-width: 100%; }
+.chart text { fill: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; } .grid-line { stroke: var(--line); }
+.reading { fill: var(--soft); opacity: .4; } .mean-line, .median-line { fill: none; stroke: var(--mean); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .median-line { stroke: var(--median); stroke-dasharray: 5 4; stroke-linecap: butt; }
+.crosshair { stroke: var(--soft); } .mean-dot { fill: var(--mean); } .median-dot { fill: var(--median); } :is(.mean-dot, .median-dot) { stroke: var(--card); stroke-width: 2; }
+.tooltip { position: absolute; top: 8px; display: grid; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 13px; font-size: .9rem; pointer-events: none; box-shadow: 0 4px 14px rgb(4 20 18 / .14); white-space: nowrap; } .tooltip small { color: var(--soft); }
+.table-scroll { max-height: 380px; overflow-y: auto; } .measures { max-width: 960px; } .measures > section { justify-items: stretch; height: auto; }
+.left { display: grid; gap: 22px; align-content: start; min-width: 0; }
+.card .day { display: grid; gap: 14px; } .card .saved:empty { display: none; }
+.pill { background: var(--sun); color: #12312e; border-radius: 99px; padding: 3px 12px; font-weight: 600; font-size: .88rem; }
+.chosen { display: grid; gap: 4px; background: var(--fill); border-radius: 16px; padding: 14px 16px; } .chosen strong { font-size: 1.15rem; } .chosen small { color: var(--soft); }
+.plain { margin: 0; padding-left: 20px; font-weight: 400; } .thought { display: flex; align-items: start; justify-content: space-between; gap: 8px; border-left: 3px solid var(--line); padding-left: 12px; }
+.decided { display: grid; justify-content: start; justify-items: start; gap: 2px; text-align: left; padding: 10px 16px; border-radius: 14px; } .decided small { color: var(--soft); font-weight: 400; }
+@media (min-width: 860px) { .dashboard { grid-auto-flow: row dense; } .slot-day { grid-row: span 2; } }

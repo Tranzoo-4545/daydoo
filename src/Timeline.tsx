@@ -4,6 +4,7 @@ import { db } from './db'
 import { format, friendly } from './dates'
 import { coverOf, covers, monthGrid, noFilter, num, shiftMonth, timeline, type Day, type Filter } from './logic'
 import type { Habit, HabitLog } from './types'
+import { viewDecision } from './Decisions'
 import { DayCard, moods } from './DayCard'
 import { Choice } from './forms'
 import { MomentCard, newMoment, Picture, useMoments, type MomentData } from './Moment'
@@ -13,8 +14,8 @@ export function Timeline() {
   const now = useToday()
   const data = useMoments()
   const rest = useLiveQuery(async () => {
-    const [entries, logs, habits] = await Promise.all([db.day_entries.toArray(), db.habit_logs.toArray(), db.habits.toArray()])
-    return { entries, logs, habits }
+    const [entries, logs, habits, decisions] = await Promise.all([db.day_entries.toArray(), db.habit_logs.toArray(), db.habits.toArray(), db.decisions.toArray()])
+    return { entries, logs, habits, decisions }
   })
   const [filter, setFilter] = useState<Filter>(noFilter)
   const [view, setView] = useState<'list' | 'calendar'>('list')
@@ -75,6 +76,7 @@ function DayBlock({ day: d, data, habits, now, open }: { day: Day; data: MomentD
         <b>{format(d.date, { day: 'numeric' })}</b><span>{d.date === now ? 'Today' : format(d.date, { weekday: 'short' })}</span></button>
       <div className="day-body">
         {d.moments.map(m => <MomentCard key={m.id} moment={m} data={data} />)}
+        {d.decisions.map(x => <button key={x.id} className="decided" onClick={() => viewDecision(x.id)}><small>Decided: {x.title}</small><strong>{x.choice}</strong></button>)}
         {e && <div className="entry">
           {(e.mood || e.vibes.length > 0) && <span className="faces">{e.mood && <span title={moods[e.mood - 1][1]}>{moods[e.mood - 1][0]}</span>}{e.vibes.join('')}</span>}
           {e.best && <p className="text">{e.best}</p>}

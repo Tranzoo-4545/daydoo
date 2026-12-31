@@ -1,11 +1,11 @@
 // Drives the built app in Chrome against a stand-in server. Parts can run side by side:
-// npm run build, then node scripts/e2e.mjs <main|return|moments|goals> <screenshot folder>
+// npm run build, then node scripts/e2e.mjs <main|return|moments|goals|extras> <screenshot folder>
 import { chromium, firefox } from 'playwright-core'
 import { preview } from 'vite'
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
 const part = process.argv[2], out = process.argv[3]
-const port = 4180 + ['main', 'return', 'moments', 'goals'].indexOf(part) * 2 + (process.env.FIREFOX ? 1 : 0)
+const port = 4180 + ['main', 'return', 'moments', 'goals', 'extras'].indexOf(part) * 2 + (process.env.FIREFOX ? 1 : 0)
 const server = await preview({ preview: { port, strictPort: true } })
 const url = `http://localhost:${port}/daydoo/`
 const store = {}, files = new Map()
@@ -132,7 +132,7 @@ try {
   if (out) await d.screenshot({ path: out + '/g5-dashboard-' + port + '.png', fullPage: true })
   await d.getByRole('link', { name: 'Today', exact: true }).click(); await d.getByRole('heading', { name: 'Next steps' }).waitFor(); await d.getByLabel('First song').click(); await d.getByLabel('Play for friends').waitFor()
   await d.getByRole('link', { name: 'Dashboard' }).click(); await button('Arrange').click(); await d.getByRole('checkbox', { name: 'In numbers' }).click(); await button('Move Goals up').click(); await button('Close').click()
-  assert.equal(await d.getByRole('heading', { name: 'In numbers' }).count(), 0); assert.equal(await d.locator('.card h2').first().innerText(), 'Goals')
+  assert.equal(await d.getByRole('heading', { name: 'In numbers' }).count(), 0); assert.deepEqual((await d.locator('.card h2').allInnerTexts()).slice(0, 3), ['Your day', 'Goals', 'This week'])
   await d.waitForTimeout(1200); assert.equal(await d.getByText('Uploading').count(), 0)
   // export, lose everything, restore on a clean device
   await d.getByRole('link', { name: 'Settings' }).click(); const [dl] = await Promise.all([d.waitForEvent('download'), button('Export everything').click()])
@@ -144,11 +144,44 @@ try {
   await c.getByLabel('Restore from export').setInputFiles(file); await c.getByRole('dialog').waitFor(); await c.waitForTimeout(200); await shot(c, 'g6-restore-' + port)
   await c.getByRole('button', { name: 'Restore', exact: true }).click(); await c.getByText(/Restored \d+ items and 1 photo/).waitFor(); await c.waitForTimeout(1500)
   assert.deepEqual([store.goals.size, store.moments.size, store.habit_logs.size, store.photos.size, files.size], [before.goals, before.moments, before.habit_logs, before.photos, pictures])
-  await c.getByRole('link', { name: 'Timeline' }).click(); await c.getByRole('button', { name: /Lucie/ }).waitFor(); await c.locator('.moment img').waitFor()
+  await c.getByRole('link', { name: 'Timeline', exact: true }).click(); await c.getByRole('button', { name: /Lucie/ }).waitFor(); await c.locator('.moment img').waitFor()
   await c.getByRole('link', { name: 'Goals', exact: true }).click(); await c.getByText('1 of 2 concerts').waitFor()
   // phone
   const ph = await open({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2 }), p = await ph.newPage(); watch(p); await p.goto(url); await signIn(p, 'right'); await p.getByLabel('Best thing today').waitFor()
   await p.getByRole('link', { name: 'Dashboard' }).click(); await p.locator('.latest img').waitFor(); await p.waitForTimeout(300); await noOverflow(p); if (out) await p.screenshot({ path: out + '/g7-phone-' + port + '.png', fullPage: true })
+  } else if (part === 'extras') {
+  const iso = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(Date.now() - n * 864e5)
+  const at = () => new Date(clock++).toISOString()
+  store.measures = new Map([['starter-weight', { id: 'starter-weight', name: 'Weight', unit: 'kg', sort_order: 0, status: 'active', deleted: false, updated_at: at() }]]); store.measure_logs = new Map()
+  for (let i = 1; i < 120; i++) if (i % 9) { const id = 'starter-weight:' + iso(i); store.measure_logs.set(id, { id, measure_id: 'starter-weight', date: iso(i), value: Math.round((82 + Math.sin(i / 11) + ((i * 7919) % 13) / 9 - 0.7 + (i === 20 ? 2.5 : 0)) * 10) / 10, deleted: false, updated_at: at() }) }
+  for (const [i, v] of [[1, 82], [2, 82.6], [3, 85], [4, 82.2]]) store.measure_logs.get('starter-weight:' + iso(i)).value = v
+  const desk = await open({ viewport: { width: 1280, height: 1000 } }), d = await desk.newPage(); watch(d); d.on('dialog', x => x.accept())
+  const button = (name, exact = true) => d.getByRole('button', { name, exact })
+  await d.goto(url); await signIn(d, 'right'); const w = d.getByLabel('Weight (kg)'); await w.waitFor()
+  assert.equal(await d.getByText('Decisions').count(), 0)
+  await w.fill('82,4'); await w.press('Enter'); await d.getByText('82.8', { exact: true }).waitFor(); await d.getByText('82.4', { exact: true }).waitFor()
+  await d.getByLabel('Best thing today').fill('Bruslení'); await button('Good').click(); await d.getByText('Saved ✓').waitFor(); await d.waitForTimeout(400); await noOverflow(d)
+  if (out) await d.screenshot({ path: out + '/x1-dashboard-' + port + '.png', fullPage: true })
+  await w.fill('abc'); await d.getByText('Numbers only').waitFor(); await w.fill('82,4'); await w.press('Enter'); await d.waitForTimeout(900)
+  assert.equal(store.measure_logs.get('starter-weight:' + iso(0)).value, 82.4); assert.equal([...store.day_entries.values()][0].best, 'Bruslení')
+  await d.getByRole('link', { name: 'Measurements' }).click(); const chart = d.locator('.chart svg'); await chart.waitFor(); const bb = await chart.boundingBox(); await d.mouse.move(bb.x + bb.width * 0.7, bb.y + 90); await d.locator('.tooltip').waitFor(); await shot(d, 'x2-chart-' + port)
+  await d.mouse.move(5, 5); await d.locator('.chart').focus(); await d.keyboard.press('ArrowLeft'); await d.locator('.tooltip', { hasText: '82.4 kg' }).waitFor()
+  await button('All').click(); await d.getByText('Show as a table').click(); await d.getByRole('row', { name: /^Today 82.4 82.8 82.4/ }).waitFor()
+  // an earlier day from Today, then clearing it
+  await d.getByRole('link', { name: 'Today', exact: true }).click(); await button('Previous day').click(); assert.equal(await w.inputValue(), '82'); await w.fill(''); await w.press('Enter'); await d.waitForTimeout(1000); assert.equal(store.measure_logs.get('starter-weight:' + iso(1)).deleted, true); await shot(d, 'x3-today-' + port)
+  // decisions
+  await d.getByRole('link', { name: 'Goals', exact: true }).click(); await button('Decisions').click(); await button('Add decision').click(); await d.getByLabel('What do you need to decide?').fill('New laptop?'); await d.getByLabel('Options').fill('Buy, Repair,'); await d.getByLabel('Decide by').fill(iso(-10)); await button('Save decision').click()
+  await d.getByRole('button', { name: /New laptop/ }).click(); await d.getByLabel('New thought').fill('Baterie drží hodinu'); await button('Add').click(); await d.getByText('Baterie drží hodinu').first().waitFor(); await button('Close').click()
+  await d.getByRole('link', { name: 'Dashboard' }).click(); await d.getByText('due in 10 days').waitFor(); await button('New laptop?').click(); await button('I have decided').click(); await button('Repair').click(); await d.getByLabel('Why?').fill('Levnější'); await shot(d, 'x4-deciding-' + port); await button('Save my decision').click()
+  await d.getByRole('main').getByText('due in 10 days').waitFor({ state: 'detached' })
+  await d.getByRole('link', { name: 'Timeline', exact: true }).click(); await d.getByLabel('Search').fill('levnejsi'); await d.getByRole('button', { name: /Decided: New laptop/ }).waitFor(); await d.waitForTimeout(1200)
+  const dec = [...store.decisions.values()][0]; assert.equal(dec.status, 'decided'); assert.equal(dec.thoughts.length, 1); assert.ok(dec.look_back_on > iso(-85))
+  // three months later it asks once
+  dec.look_back_on = iso(0); dec.updated_at = at(); await d.reload(); await d.getByRole('link', { name: 'Dashboard' }).click(); await d.getByText('You chose: Repair').waitFor(); await button('New laptop?').click(); await d.getByLabel('How did it turn out?').fill('Dobře'); await button('Save').click(); await button('Close').click(); await d.getByRole('main').getByText('You chose: Repair').waitFor({ state: 'detached' })
+  // a second measurement
+  await d.getByRole('link', { name: 'Settings' }).click(); await button('Add measurement').click(); await d.getByLabel('Name', { exact: true }).fill('Sleep'); await d.getByLabel('Unit').fill('hours'); await button('Save measurement').click(); await d.getByRole('link', { name: 'Dashboard' }).click(); await d.getByLabel('Sleep (hours)').waitFor()
+  const ph = await open({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, colorScheme: 'dark' }), p = await ph.newPage(); watch(p); await p.goto(url); await signIn(p, 'right'); await p.getByLabel('Weight (kg)').waitFor(); await noOverflow(p)
+  await p.goto(url + '#/measures'); await p.locator('.chart svg').first().waitFor(); await p.waitForTimeout(300); await noOverflow(p); await shot(p, 'x5-phone-' + port)
   } else if (part === 'moments') {
   const pic = async (name, w, h, a, b) => ({ name, mimeType: 'image/jpeg', buffer: await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="70%" cy="35%" r="15%" fill="#fff8"/></svg>`)).jpeg().toBuffer() })
   const pics = [await pic('a.jpg', 4000, 3000, '#2a7f4f', '#bfe36b'), await pic('b.jpg', 1500, 3000, '#3b4cc0', '#f2a65a'), await pic('c.jpg', 800, 600, '#802040', '#ffc83d')]
@@ -170,7 +203,7 @@ try {
   const meta = await Promise.all([...files].filter(([k]) => !k.includes('thumb')).map(async ([, v]) => ({ ...(await sharp(v).metadata()), bytes: v.length })))
   assert.deepEqual(meta.map(m => `${m.width}x${m.height}`).sort(), ['1600x1200', '800x1600', '800x600']); assert.ok(meta.every(m => m.bytes < 330000))
   // timeline: search without diacritics, filters, calendar
-  await d.getByRole('link', { name: 'Timeline' }).click(); const card = d.getByRole('button', { name: /Sparta/ }); await card.waitFor(); await d.getByText('✓ Exercise').waitFor(); await d.waitForTimeout(400)
+  await d.getByRole('link', { name: 'Timeline', exact: true }).click(); const card = d.getByRole('button', { name: /Sparta/ }); await card.waitFor(); await d.getByText('✓ Exercise').waitFor(); await d.waitForTimeout(400)
   await noOverflow(d); await shot(d, 'm2-timeline-' + port)
   await d.getByLabel('Search').fill('behal'); await d.getByText('Ráno jsem běhal').waitFor(); assert.equal(await card.count(), 0)
   await d.getByLabel('Search').fill('letna gol'); await card.waitFor(); await d.getByRole('button', { name: 'Clear' }).click()
@@ -187,7 +220,7 @@ try {
   assert.equal([...store.photos.values()].filter(x => !x.deleted).length, 2)
   // a phone gets the photos through signed links; a moment added there offline uploads later
   const ph = await open(process.env.FIREFOX ? { viewport: { width: 412, height: 860 } } : { viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), p = await ph.newPage(); watch(p)
-  await p.goto(url); await signIn(p, 'right'); await p.getByRole('link', { name: 'Timeline' }).click(); await p.locator('.moment img').waitFor(); await p.waitForTimeout(300)
+  await p.goto(url); await signIn(p, 'right'); await p.getByRole('link', { name: 'Timeline', exact: true }).click(); await p.locator('.moment img').waitFor(); await p.waitForTimeout(300)
   await noOverflow(p); await shot(p, 'm5-phone-' + port)
   await p.getByRole('button', { name: 'Calendar' }).click(); await noOverflow(p)
   await ph.setOffline(true); await p.getByRole('button', { name: 'Add moment' }).click(); await p.getByLabel('What happened?').fill('Koncert'); await p.getByLabel('Add photos').setInputFiles([pics[1]])

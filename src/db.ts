@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
-import type { DayEntry, Fields, Goal, Habit, HabitLog, Moment, MomentType, Photo, PhotoFile, Row, Setting } from './types'
+import type { DayEntry, Decision, Fields, Goal, Habit, HabitLog, Measure, MeasureLog, Moment, MomentType, Photo, PhotoFile, Row, Setting } from './types'
 
 export const db = new Dexie('daydoo') as Dexie & {
   habits: EntityTable<Habit, 'id'>
@@ -10,6 +10,9 @@ export const db = new Dexie('daydoo') as Dexie & {
   moments: EntityTable<Moment, 'id'>
   photos: EntityTable<Photo, 'id'>
   goals: EntityTable<Goal, 'id'>
+  measures: EntityTable<Measure, 'id'>
+  measure_logs: EntityTable<MeasureLog, 'id'>
+  decisions: EntityTable<Decision, 'id'>
   photo_files: EntityTable<PhotoFile, 'id'>
   meta: Table<{ key: string; value: string }, string>
 }
@@ -23,9 +26,10 @@ db.version(3).stores({
 })
 db.version(4).stores({ goals: 'id, dirty' }).upgrade(tx =>
   tx.table('moments').toCollection().modify((m: Moment) => { m.goal_ids ??= [] }))
+db.version(5).stores({ measures: 'id, dirty', measure_logs: 'id, dirty, measure_id, date', decisions: 'id, dirty' })
 
-// The order matters: logs refer to habits, moments to types, photos to moments.
-export const syncTables = ['habits', 'habit_logs', 'day_entries', 'app_settings', 'moment_types', 'goals', 'moments', 'photos'] as const
+// The order matters: logs refer to habits, moments to types, photos to moments, values to measures.
+export const syncTables = ['habits', 'habit_logs', 'day_entries', 'app_settings', 'moment_types', 'goals', 'moments', 'photos', 'measures', 'measure_logs', 'decisions'] as const
 export type SyncTable = (typeof syncTables)[number]
 
 let onWrite = () => {}
@@ -63,6 +67,18 @@ export const updateMoment = (id: string, p: Partial<Moment>) => save('moments', 
 export const updatePhoto = (id: string, p: Partial<Photo>) => save('photos', id, {}, p)
 
 export async function saveGoal(g: Partial<Goal>, id: string = crypto.randomUUID()) { await save('goals', id, {}, g); return id }
+export async function saveDecision(d: Partial<Decision>, id: string = crypto.randomUUID()) { await save('decisions', id, {}, d); return id }
+export async function saveMeasure(m: Partial<Measure>, id: string = crypto.randomUUID()) { await save('measures', id, {}, m); return id }
+/** One value per day. Null clears it. */
+export async function setValue(measure_id: string, date: string, value: number | null) {
+  const id = `${measure_id}:${date}`, old = await db.measure_logs.get(id)
+  if (value === null ? !old || old.deleted : old && !old.deleted && old.value === value) return
+  await save('measure_logs', id, {}, value === null ? { deleted: true } : { measure_id, date, value, deleted: false })
+}
+export async function deleteMeasure(id: string) {
+  for (const l of await db.measure_logs.where('measure_id').equals(id).toArray()) if (!l.deleted) await save('measure_logs', l.id, {}, { deleted: true })
+  await saveMeasure({ deleted: true }, id)
+}
 
 const { stringify } = JSON
 /** Writes rows from a backup. Existing rows are only touched when `overwrite` is on. Nothing is ever deleted. */

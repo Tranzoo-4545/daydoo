@@ -4,6 +4,7 @@ import { blankHabit, num, parseAmount } from './logic'
 import type { Fields, Habit } from './types'
 import { logout } from './session'
 import { BackupSettings } from './BackupSettings'
+import { MeasureSettings } from './Measures'
 import { Choice, ColorPicker, IconPicker } from './forms'
 import { LabelSettings, StorageSettings, TypeSettings } from './MomentSettings'
 import { VibeSettings } from './Vibes'
@@ -46,6 +47,7 @@ export function Settings() {
           <ul className="list">{archived.map(h => <li key={h.id} className={`c-${h.color}`}>
             <button className="item" onClick={() => setEditing(h)}><span className="dot">{h.icon}</span><span>{h.name}</span></button></li>)}</ul></details>}
       </section>
+      <MeasureSettings />
       <TypeSettings />
       <LabelSettings />
       <VibeSettings />

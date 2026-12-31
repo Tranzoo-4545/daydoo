@@ -4,6 +4,7 @@ import { db, saveGoal } from './db'
 import { format, today } from './dates'
 import { blankGoal, byDueDate, dueText, goalProgress, nextStep, num, parseAmount } from './logic'
 import type { Fields, Goal, Step } from './types'
+import { DecisionList, newDecision } from './Decisions'
 import { Chips, Choice } from './forms'
 import { newMoment, useMoments } from './Moment'
 import { say, Sheet, useHabits, useToday } from './ui'
@@ -59,7 +60,7 @@ function GoalCard({ goal: g }: { goal: GoalRow }) {
   )
 }
 
-export function Goals() {
+export function Goals({ tab }: { tab: 'goals' | 'decisions' }) {
   const goals = useGoals()
   if (!goals) return null
   const group = (title: string, list: GoalRow[]) => list.length > 0 &&
@@ -68,13 +69,16 @@ export function Goals() {
   const archive = goals.filter(g => g.status === 'done' || g.status === 'dropped').sort((a, b) => (b.done_on ?? '').localeCompare(a.done_on ?? ''))
   return (
     <main className="goals">
-      <div className="head"><h1>Goals</h1><button className="primary" onClick={newGoal}>Add goal</button></div>
+      <div className="head"><h1>{tab === 'goals' ? 'Goals' : 'Decisions'}</h1>{tab === 'goals' ? <button className="primary" onClick={newGoal}>Add goal</button> : <button className="primary" onClick={newDecision}>Add decision</button>}</div>
+      <Choice value={tab} onChange={t => { location.hash = '#/' + t }} options={[['goals', 'Goals'], ['decisions', 'Decisions']]} />
+      {tab === 'decisions' ? <DecisionList /> : <>
       {!goals.length && <p className="empty">Something to count, a bigger plan with steps, or a single thing you want to do.</p>}
       {group('Counted', active.filter(g => g.type === 'counted'))}
       {group('Long-term', active.filter(g => g.type === 'long'))}
       {group('One-off', active.filter(g => g.type === 'one'))}
       {group('Paused', goals.filter(g => g.status === 'paused'))}
       {archive.length > 0 && <details><summary>Archive ({archive.length})</summary><div className="goal-grid">{archive.map(g => <GoalCard key={g.id} goal={g} />)}</div></details>}
+      </>}
     </main>
   )
 }

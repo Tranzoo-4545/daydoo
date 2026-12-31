@@ -1,4 +1,4 @@
-import type { DayEntry, Fields, Goal, Habit, HabitLog, Moment, MomentType, Photo } from './types'
+import type { DayEntry, Decision, Fields, Goal, Habit, HabitLog, MeasureLog, Moment, MomentType, Photo } from './types'
 import { addDays, daysBetween, format, lastDays, monthOf, monthStart, weekStart } from './dates'
 
 export const inSeason = (h: Pick<Habit, 'season'>, date: string) =>
@@ -68,11 +68,11 @@ export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toL
 
 export interface Filter { text: string; type: string; tag: string; person: string; year: string }
 export const noFilter: Filter = { text: '', type: '', tag: '', person: '', year: '' }
-export interface Day { date: string; moments: Moment[]; entry?: DayEntry; logs: HabitLog[] }
+export interface Day { date: string; moments: Moment[]; entry?: DayEntry; logs: HabitLog[]; decisions: Decision[] }
 
 /** Everything worth showing, grouped by day, newest first. Type, tag and person apply to moments only. */
 export function timeline(
-  all: { moments: Moment[]; entries: DayEntry[]; logs: HabitLog[]; types: MomentType[]; habits: Habit[] }, f: Filter,
+  all: { moments: Moment[]; entries: DayEntry[]; logs: HabitLog[]; types: MomentType[]; habits: Habit[]; decisions?: Decision[] }, f: Filter,
 ): Day[] {
   const words = fold(f.text).split(/\s+/).filter(Boolean)
   const hit = (...parts: string[]) => { const s = fold(parts.join(' ')); return words.every(w => s.includes(w)) }
@@ -81,7 +81,7 @@ export function timeline(
   const days = new Map<string, Day>()
   const day = (date: string) => {
     let d = days.get(date)
-    if (!d) days.set(date, (d = { date, moments: [], logs: [] }))
+    if (!d) days.set(date, (d = { date, moments: [], logs: [], decisions: [] }))
     return d
   }
   for (const m of all.moments) {
@@ -94,6 +94,8 @@ export function timeline(
       if (!e.deleted && inYear(e.date) && (e.best || e.journal || e.mood || e.vibes.length) && hit(e.best, e.journal, ...e.vibes)) day(e.date).entry = e
     for (const l of all.logs)
       if (!l.deleted && inYear(l.date) && habitName.has(l.habit_id) && hit(habitName.get(l.habit_id)!, l.note)) day(l.date).logs.push(l)
+    for (const d of all.decisions ?? [])
+      if (!d.deleted && d.status === 'decided' && d.decided_on && inYear(d.decided_on) && hit(d.title, d.choice, d.reason)) day(d.decided_on).decisions.push(d)
   }
   return [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1))
 }
@@ -181,3 +183,34 @@ export function figures(all: { moments: Moment[]; entries: DayEntry[]; logs: Hab
     ...all.habits.filter(h => !h.deleted).map(h => ({ id: h.id, label: h.name, month: m.habit(h), year: y.habit(h), unit: h.kind === 'amount' ? h.unit : 'days' })),
   ].filter(f => f.year > 0)
 }
+
+export interface Rolling { count: number; mean: number; median: number }
+/** Average and median of what was logged in the calendar days ending with a date. Skipped days are left out, never filled in. */
+export function rolling(values: Map<string, number>, date: string, length = 5): Rolling | null {
+  const v = lastDays(date, length).flatMap(d => values.get(d) ?? []).sort((a, b) => a - b)
+  if (!v.length) return null
+  const mid = v.length >> 1
+  return { count: v.length, mean: v.reduce((a, b) => a + b, 0) / v.length, median: v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2 }
+}
+export const valueMap = (logs: MeasureLog[]) => new Map(logs.filter(l => !l.deleted).map(l => [l.date, l.value]))
+
+/** Round axis steps that cover the values with a little room. */
+export function axisTicks(min: number, max: number, about = 4): number[] {
+  const pad = Math.max((max - min) * 0.08, Math.abs(max) * 0.002, 0.1)
+  const raw = (max - min + 2 * pad) / about, unit = 10 ** Math.floor(Math.log10(raw))
+  const step = [1, 2, 5, 10].map(n => n * unit).find(n => n >= raw)!
+  const out: number[] = []
+  for (let i = Math.floor((min - pad) / step); ; i++) {
+    out.push(Number((i * step).toFixed(6)))
+    if (i * step >= max + pad) return out
+  }
+}
+
+/** A saved card order, with cards added in later versions put where they normally belong. */
+export function mergeOrder(normal: string[], saved: string[]): string[] {
+  const out = saved.filter(id => normal.includes(id))
+  normal.forEach((id, i) => { if (!out.includes(id)) out.splice(i ? out.indexOf(normal[i - 1]) + 1 : 0, 0, id) })
+  return out
+}
+export const decisionDue = (d: Decision, now: string): 'decide' | 'look back' | null =>
+  d.status === 'open' ? (d.decide_by && daysBetween(now, d.decide_by) <= 30 ? 'decide' : null) : d.look_back_on && d.look_back_on <= now ? 'look back' : null

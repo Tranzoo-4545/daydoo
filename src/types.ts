@@ -27,3 +27,10 @@ export interface Goal extends Row {
   habit_ids: string[]; type_ids: string[]; tags: string[]
   steps: Step[]; next_step_id: string | null
 }
+export interface Measure extends Row { name: string; unit: string; sort_order: number; status: 'active' | 'archived' }
+export interface MeasureLog extends Row { measure_id: string; date: string; value: number }
+export interface Thought { id: string; date: string; text: string }
+export interface Decision extends Row {
+  title: string; notes: string; options: string[]; decide_by: string | null; thoughts: Thought[]
+  status: 'open' | 'decided'; choice: string; reason: string; decided_on: string | null; look_back_on: string | null; outcome: string
+}

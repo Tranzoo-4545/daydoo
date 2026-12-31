@@ -5,6 +5,7 @@ import { addDays, format, monthStart } from './dates'
 import { gapKey, isVisible, num, summary } from './logic'
 import type { Habit, HabitLog } from './types'
 import { TodaySteps } from './Goals'
+import { MeasureBoxes } from './Measures'
 import { DayCard } from './DayCard'
 import { MemoryCard, newMoment } from './Moment'
 import { HabitSheet } from './HabitSheet'
@@ -34,10 +35,13 @@ export function Today() {
         {past && <button className="back" onClick={() => setPicked(null)}>Back to today</button>}
       </div>
       {!past && <CatchUpOffer now={now} />}
+      <div className="left">
       <section className="tiles" aria-label="Habits">
         {shown.map(h => <Tile key={h.id + date} habit={h} logs={logs} date={date} now={now} open={adding => setSheet({ habit: h, adding })} />)}
         {!shown.length && <p className="empty">No habits here {past ? 'for this day' : 'right now'}. <a href="#/settings">Add one in Settings</a></p>}
       </section>
+      <MeasureBoxes date={date} />
+      </div>
       <DayCard key={date} date={date} />
       {!past && <TodaySteps />}
       {!past && <MemoryCard />}
@@ -79,7 +83,7 @@ function Tile({ habit, logs, date, now, open }: { habit: Habit; logs: HabitLog[]
 
 export function CatchUpOffer({ now }: { now: string }) {
   const key = useLiveQuery(async () => {
-    const k = gapKey([...await db.habit_logs.toArray(), ...await db.day_entries.toArray(), ...await db.moments.toArray()], now)
+    const k = gapKey([...await db.habit_logs.toArray(), ...await db.day_entries.toArray(), ...await db.moments.toArray(), ...await db.measure_logs.toArray()], now)
     return k && k !== (await getMeta('gap-dismissed')) ? k : null
   }, [now])
   if (!key) return null
