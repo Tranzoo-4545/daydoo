@@ -5,6 +5,11 @@ export const inSeason = (h: Pick<Habit, 'season'>, date: string) =>
   h.season.length === 0 || h.season.includes(monthOf(date))
 export const isVisible = (h: Habit, date: string) => !h.deleted && h.status === 'active' && inSeason(h, date)
 
+/** Activities are only tracked; habits are something to build, with a target. Both are stored as habits. */
+export const isActivity = (h: Pick<Habit, 'mode'>) => h.mode === 'record'
+export const grouped = (all: Habit[]): [string, Habit[]][] =>
+  ([['Habits', all.filter(h => !isActivity(h))], ['Activities', all.filter(isActivity)]] as [string, Habit[]][]).filter(g => g[1].length)
+
 const sum = (logs: HabitLog[]) => Math.round(logs.reduce((a, l) => a + (l.amount ?? 0), 0) * 100) / 100
 const days = (logs: HabitLog[]) => new Set(logs.map(l => l.date)).size
 

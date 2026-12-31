@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, saveSetting } from './db'
 import { addDays, format, monthStart } from './dates'
-import { coverOf, mergeOrder, dueSoon, dueText, figures, isVisible, num, progress, summary } from './logic'
+import { coverOf, mergeOrder, dueSoon, dueText, figures, grouped, isVisible, num, progress, summary } from './logic'
 import type { Habit } from './types'
 import { BackupReminder } from './BackupSettings'
 import { amountText, Bar, newGoal, NextStep, useGoals, viewGoal } from './Goals'
@@ -69,8 +69,8 @@ function Week() {
   const shown = habits.filter(h => isVisible(h, now))
   return (
     <Card title="This week" href="#/today" more="Open Today">
-      {!shown.length && <p className="empty">No habits right now.</p>}
-      {shown.map(h => {
+      {!shown.length && <p className="empty">No habits or activities right now.</p>}
+      {grouped(shown).map(([title, list]) => <Fragment key={title}><h3>{title}</h3>{list.map(h => {
         const last = logs.filter(l => l.habit_id === h.id && l.date === now).sort((a, b) => (a.id < b.id ? -1 : 1)).at(-1)
         const p = progress(h, logs, now)
         return (
@@ -80,7 +80,7 @@ function Week() {
             {last ? <button className="done-today" aria-label={`Undo ${h.name}`} onClick={() => removeLog(last.id, h.name)}><b>✓</b> Undo</button>
               : <button aria-label={`Log ${h.name}`} onClick={() => (oneTap(h) ? logHabit(h, now) : setSheet(h))}>Log</button>}
           </div>)
-      })}
+      })}</Fragment>)}
       {sheet && <HabitSheet habit={sheet} date={now} onClose={() => setSheet(null)} />}
     </Card>
   )

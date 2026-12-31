@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { format, friendly, lastDays } from './dates'
-import { inSeason, num } from './logic'
+import { grouped, inSeason, num } from './logic'
 import type { Habit } from './types'
 import { HabitSheet } from './HabitSheet'
 import { logHabit, oneTap, useHabits, useLogs, useToday } from './ui'
@@ -16,11 +16,13 @@ export function CatchUp() {
   return (
     <main>
       <h1>Catch up<small>Tap whatever you remember</small></h1>
-      {shown.length === 0 ? <p className="empty">No habits to fill in right now.</p> :
+      {shown.length === 0 ? <p className="empty">Nothing to fill in right now.</p> :
         <table className="grid">
-          <thead><tr><th><span className="hidden">Habit</span></th>{days.map(d =>
+          <thead><tr><th><span className="hidden">Habit or activity</span></th>{days.map(d =>
             <th key={d} className={d === now ? 'now' : ''}>{format(d, { weekday: 'short' })}<b>{format(d, { day: 'numeric' })}</b></th>)}</tr></thead>
-          <tbody>{shown.map(h => (
+          <tbody>{grouped(shown).map(([title, list]) => <Fragment key={title}>
+            <tr className="group-row"><th scope="rowgroup" colSpan={8}>{title}</th></tr>
+            {list.map(h => (
             <tr key={h.id} className={`c-${h.color}`}>
               <th scope="row"><span aria-hidden>{h.icon}</span> {h.name}</th>
               {days.map(d => {
@@ -31,7 +33,7 @@ export function CatchUp() {
                   onClick={() => own.length || !oneTap(h) ? setSheet({ habit: h, date: d }) : logHabit(h, d)}>
                   {own.length ? total ? num(total) : '✓' : ''}</button></td>
               })}
-            </tr>))}</tbody>
+            </tr>))}</Fragment>)}</tbody>
         </table>}
       {sheet && <HabitSheet habit={sheet.habit} date={sheet.date} onClose={() => setSheet(null)} />}
     </main>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getMeta, setMeta } from './db'
 import { addDays, format, monthStart } from './dates'
-import { gapKey, isVisible, num, summary } from './logic'
+import { gapKey, grouped, isVisible, num, summary } from './logic'
 import type { Habit, HabitLog } from './types'
 import { TodaySteps } from './Goals'
 import { MeasureBoxes } from './Measures'
@@ -36,10 +36,11 @@ export function Today() {
       </div>
       {!past && <CatchUpOffer now={now} />}
       <div className="left">
-      <section className="tiles" aria-label="Habits">
-        {shown.map(h => <Tile key={h.id + date} habit={h} logs={logs} date={date} now={now} open={adding => setSheet({ habit: h, adding })} />)}
-        {!shown.length && <p className="empty">No habits here {past ? 'for this day' : 'right now'}. <a href="#/settings">Add one in Settings</a></p>}
-      </section>
+      {grouped(shown).map(([title, list]) => <section key={title} className="tiles" aria-label={title}>
+        <h2>{title}</h2>
+        {list.map(h => <Tile key={h.id + date} habit={h} logs={logs} date={date} now={now} open={adding => setSheet({ habit: h, adding })} />)}
+      </section>)}
+      {!shown.length && <p className="empty">No habits or activities {past ? 'for this day' : 'right now'}. <a href="#/settings">Add one in Settings</a></p>}
       <MeasureBoxes date={date} />
       </div>
       <DayCard key={date} date={date} />

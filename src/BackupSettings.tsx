@@ -67,7 +67,7 @@ function RestoreSheet({ backup, onClose, onDone }: { backup: Backup; onClose: ()
   }
   return (
     <Sheet title="Restore from export" onClose={onClose} mayClose={() => !state}>
-      <p>From {long(backup.made)}: {count('habits')} habits, {count('habit_logs')} habit logs, {count('day_entries')} days, {count('moments')} moments, {count('goals')} goals and {count('photos')} photos.</p>
+      <p>From {long(backup.made)}: {count('habits')} habits and activities, {count('habit_logs')} logs for them, {count('day_entries')} days, {count('moments')} moments, {count('goals')} goals and {count('photos')} photos.</p>
       <Choice value={mode} onChange={setMode} options={[['missing', 'Bring back what is missing'], ['all', 'Also undo later edits']]} />
       <p className="hint">{mode === 'missing' ? 'Things you deleted or lost come back. Everything you have now stays as it is.' : 'Everything in the file goes back to how it was then. Later changes to those items are replaced. Things you added since are kept.'}</p>
       <button className="primary wide" disabled={!!state} onClick={run}>{state || 'Restore'}</button>

@@ -44,7 +44,7 @@ export function Timeline() {
         {filtered && <button className="quiet" onClick={() => set(noFilter)}>Clear</button>}
       </div>
       {view === 'calendar' ? <Calendar month={month} setMonth={setMonth} days={days} data={data} now={now} pick={setDay} />
-        : days.length === 0 ? <p className="empty">{filtered ? 'Nothing matches. Try fewer filters.' : 'Your days will collect here. Add a first moment, or log a habit on Today.'}</p>
+        : days.length === 0 ? <p className="empty">{filtered ? 'Nothing matches. Try fewer filters.' : 'Your days will collect here. Add a first moment, or log a habit or activity on Today.'}</p>
         : <>
           {days.slice(0, limit).map((d, i, list) => <div key={d.date} className="day-group">
             {list[i - 1]?.date.slice(0, 7) !== d.date.slice(0, 7) && <h2 className="month">{format(d.date, { month: 'long', year: 'numeric' })}</h2>}

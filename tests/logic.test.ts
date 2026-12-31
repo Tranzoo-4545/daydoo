@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { addDays, addMonths, lastDays, today, weekStart } from '../src/dates'
-import { axisTicks, blankGoal, decisionDue, blankHabit, dueText, emojisIn, figures, gapKey, goalProgress, inSeason, mergeOrder, monthGrid, nextStep, noFilter, onThisDay, parseAmount, shiftMonth, rolling, summary, timeline } from '../src/logic'
+import { axisTicks, blankGoal, decisionDue, blankHabit, dueText, emojisIn, figures, gapKey, goalProgress, grouped, inSeason, mergeOrder, monthGrid, nextStep, noFilter, onThisDay, parseAmount, shiftMonth, rolling, summary, timeline } from '../src/logic'
 import type { DayEntry, Goal, Habit, HabitLog, MeasureLog, Moment, Photo } from '../src/types'
 
 const base = { deleted: false, dirty: 0 as const, rev: 0 }
@@ -131,4 +131,10 @@ test('decisions appear on the day they were made', () => {
   const all = { moments: [], entries: [], logs: [], types: [], habits: [], decisions: [d, { ...d, status: 'open' as const }] }
   expect(timeline(all, { ...noFilter, text: 'oprava' }).map(x => [x.date, x.decisions.length])).toEqual([['2026-12-30', 1]])
   expect([decisionDue(d, '2026-12-30'), decisionDue(d, '2026-12-31')]).toEqual([null, 'look back'])
+})
+
+test('activities are listed after habits, and empty groups are left out', () => {
+  const read = habit({ id: 'r', mode: 'record' }), run = habit()
+  expect(grouped([read, run])).toEqual([['Habits', [run]], ['Activities', [read]]])
+  expect(grouped([read])).toEqual([['Activities', [read]]])
 })

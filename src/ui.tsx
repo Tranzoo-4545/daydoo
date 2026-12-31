@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { addLog, db, updateLog } from './db'
-import { num } from './logic'
+import { isActivity, num } from './logic'
 import { friendly, today } from './dates'
 import type { Habit } from './types'
 
@@ -19,7 +19,7 @@ export function useHash() {
   return useSyncExternalStore(f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f)), () => location.hash.slice(2))
 }
 export const useHabits = () =>
-  useLiveQuery(async () => (await db.habits.toArray()).filter(h => !h.deleted).sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'cs')))
+  useLiveQuery(async () => (await db.habits.toArray()).filter(h => !h.deleted).sort((a, b) => Number(isActivity(a)) - Number(isActivity(b)) || a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'cs')))
 export const useLogs = (from: string) =>
   useLiveQuery(async () => (await db.habit_logs.where('date').aboveOrEqual(from).toArray()).filter(l => !l.deleted), [from])
 
