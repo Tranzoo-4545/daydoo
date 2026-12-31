@@ -4,3 +4,4 @@ dist
 SPEC*.md
 *.zip
 .claude
+supabase/.temp

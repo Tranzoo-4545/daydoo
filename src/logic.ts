@@ -39,6 +39,13 @@ export function parseAmount(text: string): number | null {
   return text.trim() !== '' && Number.isFinite(n) && n > 0 ? n : null
 }
 
+const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' })
+/** Picks the emojis out of any text, keeping combined ones such as families and flags whole. */
+export const emojisIn = (text: string) =>
+  [...graphemes.segment(text)].map(s => s.segment).filter(s => /\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|\u20e3/u.test(s))
+export const defaultVibes = ['🎉', '😍', '🤣', '😌', '🥰', '🤩', '😎', '🧠', '💪', '🏆', '😴', '🤒', '🤯', '😤', '😢', '😰',
+  '☀️', '🌧️', '❄️', '🌲', '✈️', '🏡', '💼', '🍻', '🍕', '🎶', '⚽', '👯']
+
 export const blankHabit: Fields<Habit> = {
   name: '', icon: '⭐', color: 'teal', sort_order: 0, kind: 'tick', unit: '', usual_amount: null,
   mode: 'target', target_type: 'days', target_value: 3, target_period: 'week', season: [], status: 'active',

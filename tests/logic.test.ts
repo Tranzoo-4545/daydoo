@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { addDays, lastDays, today, weekStart } from '../src/dates'
-import { blankHabit, gapKey, inSeason, parseAmount, summary } from '../src/logic'
+import { blankHabit, emojisIn, gapKey, inSeason, parseAmount, summary } from '../src/logic'
 import type { Habit, HabitLog } from '../src/types'
 
 const base = { deleted: false, dirty: 0 as const, rev: 0 }
@@ -30,6 +30,10 @@ test('catch up is offered after two empty days, not one', () => {
   expect(gapKey([log('2026-12-28')], [], '2026-12-31')).toBe('2026-12-28')
   expect(gapKey([log('2026-12-28'), log('2026-12-31')], [], '2026-12-31')).toBe('2026-12-28')
   expect(gapKey([], [], '2026-12-31')).toBe(null)
+})
+test('combined emojis stay whole and letters are ignored', () => {
+  expect(emojisIn('ab 👨‍👩‍👧🇨🇿❤️ 7 1️⃣')).toEqual(['👨‍👩‍👧', '🇨🇿', '❤️', '1️⃣'])
+  expect(emojisIn('běhal 12')).toEqual([])
 })
 test('Czech decimal comma', () => {
   expect(parseAmount('2,5')).toBe(2.5)

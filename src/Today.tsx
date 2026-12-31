@@ -4,6 +4,7 @@ import { db, getMeta, saveDay, setMeta } from './db'
 import { addDays, format, monthStart } from './dates'
 import { gapKey, isVisible, num, summary } from './logic'
 import type { DayEntry, Habit, HabitLog } from './types'
+import { VibePicker } from './Vibes'
 import { HabitSheet } from './HabitSheet'
 import { logHabit, oneTap, removeLog, useHabits, useLogs, useToday } from './ui'
 
@@ -88,6 +89,7 @@ function DayCard({ date }: { date: string }) {
             onClick={() => saveDay(date, { mood: entry?.mood === i + 1 ? null : i + 1 })}>{face}</button>
         ))}
       </fieldset>
+      <VibePicker value={entry?.vibes ?? []} onChange={vibes => saveDay(date, { vibes })} />
       <details>
         <summary>{entry?.journal ? 'Your journal for today' : 'Write more'}</summary>
         <Text label="Journal" name="journal" date={date} entry={entry} long />

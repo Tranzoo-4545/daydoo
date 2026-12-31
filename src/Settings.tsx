@@ -3,6 +3,7 @@ import { addHabit, deleteHabit, updateHabit } from './db'
 import { blankHabit, num, parseAmount } from './logic'
 import type { Fields, Habit } from './types'
 import { logout } from './session'
+import { VibeSettings } from './Vibes'
 import { say, Sheet, useHabits } from './ui'
 
 const colors = ['coral', 'orange', 'yellow', 'green', 'teal', 'blue', 'violet', 'pink']
@@ -43,6 +44,7 @@ export function Settings() {
           <ul className="list">{archived.map(h => <li key={h.id} className={`c-${h.color}`}>
             <button className="item" onClick={() => setEditing(h)}><span className="dot">{h.icon}</span><span>{h.name}</span></button></li>)}</ul></details>}
       </section>
+      <VibeSettings />
       <section>
         <h2>Appearance</h2>
         <Choice value={theme} onChange={pickTheme} options={[['auto', 'Same as device'], ['light', 'Light'], ['dark', 'Dark']]} />

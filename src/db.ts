@@ -1,18 +1,21 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
-import type { DayEntry, Fields, Habit, HabitLog, Row } from './types'
+import type { DayEntry, Fields, Habit, HabitLog, Row, Setting } from './types'
 
 export const db = new Dexie('daydoo') as Dexie & {
   habits: EntityTable<Habit, 'id'>
   habit_logs: EntityTable<HabitLog, 'id'>
   day_entries: EntityTable<DayEntry, 'id'>
+  app_settings: EntityTable<Setting, 'id'>
   meta: Table<{ key: string; value: string }, string>
 }
 db.version(1).stores({
   habits: 'id, dirty', habit_logs: 'id, dirty, date, habit_id', day_entries: 'id, dirty, date', meta: 'key',
 })
+db.version(2).stores({ app_settings: 'id, dirty' }).upgrade(tx =>
+  tx.table('day_entries').toCollection().modify((e: DayEntry) => { e.vibes ??= [] }))
 
 // Habits come first: logs refer to them.
-export const syncTables = ['habits', 'habit_logs', 'day_entries'] as const
+export const syncTables = ['habits', 'habit_logs', 'day_entries', 'app_settings'] as const
 export type SyncTable = (typeof syncTables)[number]
 
 let onWrite = () => {}
@@ -42,7 +45,8 @@ export async function addLog(l: Fields<HabitLog>) {
 }
 export const updateLog = (id: string, p: Partial<HabitLog>) => save('habit_logs', id, {}, p)
 export const saveDay = (date: string, p: Partial<Fields<DayEntry>>) =>
-  save('day_entries', date, { date, best: '', mood: null, journal: '' }, p)
+  save('day_entries', date, { date, best: '', mood: null, vibes: [], journal: '' }, p)
+export const saveSetting = (id: string, value: unknown) => save('app_settings', id, {}, { value })
 
 export const getMeta = async (k: string) => (await db.meta.get(k))?.value
 export const setMeta = (key: string, value: string) => db.meta.put({ key, value })
