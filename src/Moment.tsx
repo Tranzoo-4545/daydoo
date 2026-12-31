@@ -11,12 +11,13 @@ import { say, Sheet, useToday } from './ui'
 export const MAX_PHOTOS = 10
 
 // Which moment is open, from anywhere in the app.
-type Open = { view?: string; edit?: { id: string | null; date: string } } | null
+type Preset = Partial<Fields<Moment>>
+type Open = { view?: string; edit?: { id: string | null; date: string; preset?: Preset } } | null
 let open: Open = null
 const subs = new Set<() => void>()
 const show = (o: Open) => { open = o; subs.forEach(f => f()) }
 export const viewMoment = (id: string) => show({ view: id })
-export const newMoment = (date = today()) => show({ edit: { id: null, date } })
+export const newMoment = (date = today(), preset?: Preset) => show({ edit: { id: null, date, preset } })
 
 export function useMoments() {
   return useLiveQuery(async () => {
@@ -70,9 +71,9 @@ export function MomentLayer() {
   const data = useMoments()
   if (!o || !data) return null
   if (o.edit) {
-    const { id, date } = o.edit
+    const { id, date, preset } = o.edit
     const m = id ? data.moments.find(x => x.id === id) : undefined
-    return <MomentForm key={id ?? 'new'} id={id} moment={m} date={date} data={data} onClose={() => show(id ? { view: id } : null)} />
+    return <MomentForm key={id ?? 'new'} id={id} moment={m} date={date} preset={preset} data={data} onClose={() => show(id ? { view: id } : null)} />
   }
   const m = data.moments.find(x => x.id === o.view)
   return m ? <MomentView key={m.id} moment={m} data={data} /> : null
@@ -101,18 +102,19 @@ function MomentView({ moment: m, data }: { moment: Moment; data: MomentData }) {
   )
 }
 
-function MomentForm({ id, moment, date, data, onClose }: { id: string | null; moment?: Moment; date: string; data: MomentData; onClose: () => void }) {
+function MomentForm({ id, moment, date, preset, data, onClose }: { id: string | null; moment?: Moment; date: string; preset?: Preset; data: MomentData; onClose: () => void }) {
   const [f, setF] = useState<Fields<Moment>>(() => {
     if (moment) { const { id: _, deleted, updated_at, dirty, rev, ...rest } = moment; return rest }
-    return { title: '', date, end_date: null, type_id: null, place: '', people: [], tags: [], rating: null, note: '', journal: '', cover_photo_id: null }
+    return { title: '', date, end_date: null, type_id: null, place: '', people: [], tags: [], rating: null, note: '', journal: '', cover_photo_id: null, goal_ids: [], ...preset }
   })
   const [photos, setPhotos] = useState<FormPhoto[]>(() => (moment && data.photos.get(moment.id)) ?? [])
+  const goals = useLiveQuery(async () => (await db.goals.toArray()).filter(g => !g.deleted && (g.status === 'active' || f.goal_ids.includes(g.id))), [f.goal_ids]) ?? []
   const [busy, setBusy] = useState(0)
   const [problem, setProblem] = useState('')
   const changed = useRef(false)
   const up = (p: Partial<Fields<Moment>>) => { changed.current = true; setF(old => ({ ...old, ...p })) }
   const count = useRef(photos.length)
-  const more = !!(f.end_date || f.place || f.people.length || f.tags.length || f.rating || f.journal)
+  const more = !!(f.end_date || f.place || f.people.length || f.tags.length || f.rating || f.journal || f.goal_ids.length)
   const [startOpen] = useState(more)
   const wrongEnd = !!f.end_date && f.end_date < f.date
 
@@ -178,6 +180,8 @@ function MomentForm({ id, moment, date, data, onClose }: { id: string | null; mo
           <div className="group"><span>Rating</span><div className="rate">{[1, 2, 3, 4, 5].map(n =>
             <button type="button" key={n} aria-label={`${n} out of 5`} aria-pressed={f.rating === n} className={f.rating && n <= f.rating ? 'on' : ''}
               onClick={() => up({ rating: f.rating === n ? null : n })}>★</button>)}</div></div>
+          {goals.length > 0 && <div className="group"><span>Belongs to a goal</span><div className="choice">{goals.map(g => <button type="button" key={g.id} aria-pressed={f.goal_ids.includes(g.id)}
+            onClick={() => up({ goal_ids: f.goal_ids.includes(g.id) ? f.goal_ids.filter(x => x !== g.id) : [...f.goal_ids, g.id] })}>{g.title}</button>)}</div></div>}
           <label className="field">Journal<textarea rows={6} value={f.journal} onChange={e => up({ journal: e.target.value })} /></label>
         </div></details>
         <button className="primary wide" disabled={!ok}>{busy ? 'Preparing photos…' : 'Save moment'}</button>

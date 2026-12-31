@@ -29,11 +29,11 @@ test('only the owner can read or write', async () => {
   await as('authenticated', me)
   await pg.exec(`insert into habits (id, name) values ('h', 'Run'); insert into habit_logs (id, habit_id, date) values ('l', 'h', '2026-12-31'); insert into day_entries (id, date) values ('2026-12-31', '2026-12-31'); insert into app_settings (id, value) values ('vibes', '["🎉"]');`)
   await pg.exec(`insert into moment_types (id, name) values ('t', 'Trip'); insert into moments (id, title, date, type_id) values ('m', 'Match', '2026-12-31', 't');
-    insert into photos (id, moment_id, width, height, size) values ('p', 'm', 1, 1, 1); insert into storage.objects values ('photos', '${me}/p.jpg');`)
+    insert into goals (id, title, type) values ('g', 'Run', 'one'); insert into photos (id, moment_id, width, height, size) values ('p', 'm', 1, 1, 1); insert into storage.objects values ('photos', '${me}/p.jpg');`)
   await as('authenticated', other)
   expect((await pg.query('select * from storage.objects')).rows).toEqual([])
   await expect(pg.query(`insert into storage.objects values ('photos', '${me}/x.jpg')`)).rejects.toThrow(/row-level security/)
-  for (const t of ['habits', 'habit_logs', 'day_entries', 'app_settings', 'moment_types', 'moments', 'photos']) {
+  for (const t of ['habits', 'habit_logs', 'day_entries', 'app_settings', 'moment_types', 'moments', 'photos', 'goals']) {
     expect((await pg.query(`select * from ${t}`)).rows).toEqual([])
     expect((await pg.query(`update ${t} set deleted = true returning id`)).rows).toEqual([])
     expect((await pg.query(`delete from ${t} returning id`)).rows).toEqual([])
@@ -41,7 +41,7 @@ test('only the owner can read or write', async () => {
   await expect(pg.query(`insert into habits (user_id, id, name) values ('${me}', 'x', 'x')`)).rejects.toThrow(/row-level security/)
   await as('anon', '')
   expect((await pg.query('select * from storage.objects')).rows).toEqual([])
-  for (const t of ['habits', 'habit_logs', 'day_entries', 'app_settings', 'moment_types', 'moments', 'photos']) await expect(pg.query(`select * from ${t}`)).rejects.toThrow(/permission denied/)
+  for (const t of ['habits', 'habit_logs', 'day_entries', 'app_settings', 'moment_types', 'moments', 'photos', 'goals']) await expect(pg.query(`select * from ${t}`)).rejects.toThrow(/permission denied/)
   expect((await pg.query('select keepalive()')).rows).toHaveLength(1)
   await as('authenticated', me)
   expect((await pg.query('select * from habits')).rows).toHaveLength(1)

@@ -3,6 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, pendingCount } from './db'
 import { login, sync, useAutoSync, useSession } from './session'
 import { CatchUp } from './CatchUp'
+import { Dashboard } from './Dashboard'
+import { GoalLayer, Goals } from './Goals'
 import { MomentLayer } from './Moment'
 import { Settings } from './Settings'
 import { Timeline } from './Timeline'
@@ -12,19 +14,21 @@ import { ToastView, useHash } from './ui'
 export function App() {
   useAutoSync()
   const { user } = useSession()
-  const page = useHash()
+  // Without a page in the address: the Dashboard on a big screen, Today on a phone.
+  const page = useHash() || (matchMedia('(min-width: 860px)').matches ? 'dashboard' : 'today')
   if (!user) return <Login />
-  const tabs = [['', '☀️', 'Today'], ['timeline', '📖', 'Timeline'], ['catch-up', '🗓️', 'Catch up'], ['settings', '⚙️', 'Settings']]
+  const tabs = [['dashboard', '🏠', 'Dashboard'], ['today', '☀️', 'Today'], ['timeline', '📖', 'Timeline'], ['goals', '🎯', 'Goals'], ['catch-up', '🗓️', 'Catch up'], ['settings', '⚙️', 'Settings']]
   return (
     <div className="app">
       <nav>
         <span className="brand"><img src={import.meta.env.BASE_URL + 'icon.svg'} alt="" />Daydoo</span>
-        {tabs.map(([h, icon, name]) => <a key={h} href={`#/${h}`} aria-current={page === h ? 'page' : undefined}><span aria-hidden>{icon}</span>{name}</a>)}
+        {tabs.map(([h, icon, name]) => <a key={h} className={h === 'catch-up' ? 'only-desktop' : undefined} href={`#/${h}`} aria-current={page === h ? 'page' : undefined}><span aria-hidden>{icon}</span>{name}</a>)}
       </nav>
       <div className="content">
         <SyncNote />
-        {page === 'settings' ? <Settings /> : page === 'timeline' ? <Timeline /> : page === 'catch-up' ? <CatchUp /> : <Today />}
+        {page === 'settings' ? <Settings /> : page === 'timeline' ? <Timeline /> : page === 'catch-up' ? <CatchUp /> : page === 'goals' ? <Goals /> : page === 'dashboard' ? <Dashboard /> : <Today />}
       </div>
+      <GoalLayer />
       <MomentLayer />
       <ToastView />
     </div>

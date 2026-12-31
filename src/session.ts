@@ -39,7 +39,13 @@ async function run() {
   }
 }
 let timer: ReturnType<typeof setTimeout>
-export function schedule() { clearTimeout(timer); timer = setTimeout(sync, 600) }
+let waitingSince = 0
+/** Syncs shortly after the last change, but never waits longer than 3 seconds while changes keep coming. */
+export function schedule() {
+  waitingSince ||= Date.now()
+  clearTimeout(timer)
+  timer = setTimeout(() => { waitingSince = 0; sync() }, Math.max(0, Math.min(600, waitingSince + 3000 - Date.now())))
+}
 
 export async function login(email: string, password: string) {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password })

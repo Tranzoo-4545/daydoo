@@ -83,6 +83,19 @@ async function load() {
   }))
 }
 
+/** For the export: from this device if possible, otherwise from the server. */
+export async function getPhoto(id: string, kind: Kind): Promise<Blob | null> {
+  const local = (await db.photo_files.get(id))?.[kind]
+  if (local) return local
+  const user = localStorage.getItem('user')
+  if (!user || !navigator.onLine) return null
+  try {
+    const { data } = await supabase.storage.from(BUCKET).createSignedUrl(photoPath(user, id, kind), 300)
+    const r = data && (await fetch(data.signedUrl))
+    return r?.ok ? await r.blob() : null
+  } catch { return null }
+}
+
 export function usePhoto(id: string | undefined, kind: Kind) {
   const file = useLiveQuery(async () => (id ? (await db.photo_files.get(id)) ?? null : null), [id])
   const blob = file?.[kind]

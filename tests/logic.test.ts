@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { addDays, lastDays, today, weekStart } from '../src/dates'
-import { blankHabit, emojisIn, gapKey, inSeason, monthGrid, noFilter, onThisDay, parseAmount, shiftMonth, summary, timeline } from '../src/logic'
-import type { DayEntry, Habit, HabitLog, Moment, Photo } from '../src/types'
+import { blankGoal, blankHabit, dueText, emojisIn, figures, gapKey, goalProgress, inSeason, monthGrid, nextStep, noFilter, onThisDay, parseAmount, shiftMonth, summary, timeline } from '../src/logic'
+import type { DayEntry, Goal, Habit, HabitLog, Moment, Photo } from '../src/types'
 
 const base = { deleted: false, dirty: 0 as const, rev: 0 }
 const habit = (p: Partial<Habit> = {}): Habit => ({ ...base, id: 'h', ...blankHabit, ...p })
@@ -48,7 +48,7 @@ test('Czech decimal comma', () => {
   expect(parseAmount('abc')).toBe(null)
 })
 
-const moment = (p: Partial<Moment>): Moment => ({ ...base, id: 'm' + Math.random(), title: 'X', date: '2026-01-01', end_date: null, type_id: null, place: '', people: [], tags: [], rating: null, note: '', journal: '', cover_photo_id: null, ...p })
+const moment = (p: Partial<Moment>): Moment => ({ ...base, id: 'm' + Math.random(), title: 'X', date: '2026-01-01', end_date: null, type_id: null, place: '', people: [], tags: [], rating: null, note: '', journal: '', cover_photo_id: null, goal_ids: [], ...p })
 const entry = (date: string, p: Partial<DayEntry> = {}): DayEntry => ({ ...base, id: date, date, best: '', mood: null, vibes: [], journal: '', ...p })
 
 test('timeline search ignores diacritics and case, and filters narrow it', () => {
@@ -75,4 +75,33 @@ test('on this day prefers a full year, and never shows today', () => {
   expect(onThisDay([a, b, moment({ date: '2026-12-30' })], [], [], '2026-12-30')).toMatchObject({ ago: '2 years ago', moment: { title: 'year' } })
   expect(onThisDay([a], [entry('2026-10-30', { best: 'x' })], [{ moment_id: 'z' } as Photo], '2026-12-30')).toMatchObject({ ago: '1 month ago' })
   expect(onThisDay([], [entry('2026-10-30')], [], '2026-12-30')).toBe(null)
+})
+
+const goal = (p: Partial<Goal>): Goal => ({ ...base, id: 'g', ...blankGoal, ...p })
+test('counted goals count each moment once, inside the dates only', () => {
+  const g = goal({ target_value: 20, type_ids: ['c'], tags: ['live'], start_date: '2026-01-01', target_date: '2026-12-31', manual_count: 2 })
+  const moments = [
+    moment({ date: '2026-03-01', type_id: 'c', tags: ['live'], goal_ids: ['g'] }), moment({ date: '2026-04-01', goal_ids: ['g'] }),
+    moment({ date: '2025-12-31', type_id: 'c' }), moment({ date: '2026-12-31', type_id: 'c' }), moment({ date: '2026-05-01', type_id: 'x' }), moment({ date: '2026-05-01', type_id: 'c', deleted: true }),
+  ]
+  expect(goalProgress(g, moments, [], '2026-06-01')).toEqual({ done: 4, target: 20 })
+  expect(goalProgress(g, moments, [], '2027-02-01')).toEqual({ done: 5, target: 20 })
+})
+test('goals from habits count days or add up amounts', () => {
+  const logs = [log('2026-06-01', 5), log('2026-06-01', 2.5), log('2026-06-02', 3)]
+  expect(goalProgress(goal({ habit_ids: ['h'] }), [], logs, '2026-06-03').done).toBe(2)
+  expect(goalProgress(goal({ habit_ids: ['h'], count_what: 'amount' }), [], logs, '2026-06-03').done).toBe(10.5)
+})
+test('next step, and due dates without blame', () => {
+  const steps = [{ id: 'a', text: 'A', done: true }, { id: 'b', text: 'B', done: false }, { id: 'c', text: 'C', done: false }]
+  expect(nextStep(goal({ type: 'long', steps, next_step_id: 'c' }))?.id).toBe('c')
+  expect(nextStep(goal({ type: 'long', steps, next_step_id: 'a' }))?.id).toBe('b')
+  expect(goalProgress(goal({ type: 'long', steps }), [], [], '2026-06-03')).toEqual({ done: 1, target: 3 })
+  expect(dueText({ target_date: '2026-06-13' }, '2026-06-03')).toBe('due in 10 days')
+  expect(dueText({ target_date: '2026-06-01' }, '2026-06-03')).toBe('was planned for 1 June 2026')
+})
+test('month and year figures', () => {
+  const f = figures({ moments: [moment({ date: '2026-05-31', type_id: 'c' })], entries: [entry('2026-06-01', { mood: 3 }), entry('2026-06-03')], logs: [log('2026-06-01'), log('2026-06-02'), log('2025-06-02')],
+    types: [{ ...base, id: 'c', name: 'Concert', icon: '🎶', color: '', sort_order: 0 }, { ...base, id: 'd', name: 'Trip', icon: '', color: '', sort_order: 1 }], habits: [habit({ name: 'Run' })] }, '2026-06-03')
+  expect(f.map(x => [x.label, x.month, x.year])).toEqual([['Active days', 2, 3], ['🎶 Concert', 0, 1], ['Run', 2, 2]])
 })

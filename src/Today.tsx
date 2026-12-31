@@ -4,6 +4,7 @@ import { db, getMeta, setMeta } from './db'
 import { addDays, format, monthStart } from './dates'
 import { gapKey, isVisible, num, summary } from './logic'
 import type { Habit, HabitLog } from './types'
+import { TodaySteps } from './Goals'
 import { DayCard } from './DayCard'
 import { MemoryCard, newMoment } from './Moment'
 import { HabitSheet } from './HabitSheet'
@@ -29,6 +30,7 @@ export function Today() {
         <button aria-label="Previous day" title="Previous day" onClick={() => pick(addDays(date, -1))}>‹</button>
         <input type="date" aria-label="Day" value={date} max={now} onChange={e => e.target.value && pick(e.target.value)} />
         <button aria-label="Next day" title="Next day" disabled={!past} onClick={() => pick(addDays(date, 1))}>›</button>
+        <a className="button only-phone" href="#/catch-up">Last 7 days</a>
         {past && <button className="back" onClick={() => setPicked(null)}>Back to today</button>}
       </div>
       {!past && <CatchUpOffer now={now} />}
@@ -37,6 +39,7 @@ export function Today() {
         {!shown.length && <p className="empty">No habits here {past ? 'for this day' : 'right now'}. <a href="#/settings">Add one in Settings</a></p>}
       </section>
       <DayCard key={date} date={date} />
+      {!past && <TodaySteps />}
       {!past && <MemoryCard />}
       {sheet && <HabitSheet habit={sheet.habit} date={date} adding={sheet.adding} onClose={() => setSheet(null)} />}
     </main>
@@ -74,7 +77,7 @@ function Tile({ habit, logs, date, now, open }: { habit: Habit; logs: HabitLog[]
   )
 }
 
-function CatchUpOffer({ now }: { now: string }) {
+export function CatchUpOffer({ now }: { now: string }) {
   const key = useLiveQuery(async () => {
     const k = gapKey([...await db.habit_logs.toArray(), ...await db.day_entries.toArray(), ...await db.moments.toArray()], now)
     return k && k !== (await getMeta('gap-dismissed')) ? k : null

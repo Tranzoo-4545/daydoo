@@ -1,11 +1,11 @@
 // Drives the built app in Chrome against a stand-in server. Parts can run side by side:
-// npm run build, then node scripts/e2e.mjs <main|return|moments> <screenshot folder>
+// npm run build, then node scripts/e2e.mjs <main|return|moments|goals> <screenshot folder>
 import { chromium, firefox } from 'playwright-core'
 import { preview } from 'vite'
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
 const part = process.argv[2], out = process.argv[3]
-const port = 4180 + ['main', 'return', 'moments'].indexOf(part) * 2 + (process.env.FIREFOX ? 1 : 0)
+const port = 4180 + ['main', 'return', 'moments', 'goals'].indexOf(part) * 2 + (process.env.FIREFOX ? 1 : 0)
 const server = await preview({ preview: { port, strictPort: true } })
 const url = `http://localhost:${port}/daydoo/`
 const store = {}, files = new Map()
@@ -46,6 +46,8 @@ const browser = process.env.FIREFOX ? await firefox.launch() : await chromium.la
 const problems = []
 const watch = p => { p.on('pageerror', e => problems.push(e.message)); p.on('console', m => m.type() === 'error' && !/Failed to load resource|ERR_INTERNET/.test(m.text()) && problems.push(m.text())) }
 const signIn = async (p, pw) => { await p.getByLabel('Email').fill('a@b.c'); await p.getByLabel('Password').fill(pw); await p.getByRole('button', { name: 'Log in' }).click() }
+// A big screen opens on the Dashboard.
+const signInToday = async (p, pw) => { await signIn(p, pw); await p.getByRole('heading', { name: 'In numbers' }).waitFor(); await p.getByRole('link', { name: 'Today', exact: true }).click() }
 const shot = (p, n) => out && p.screenshot({ path: `${out}/${n}.png` })
 const noOverflow = async p => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page scrolls sideways')
 const logs = () => [...(store.habit_logs?.values() ?? [])].filter(l => !l.deleted)
@@ -88,7 +90,7 @@ try {
   await p.getByRole('button', { name: 'Save habit' }).tap(); await p.getByText('Reading', { exact: false }).first().waitFor(); await shot(p, '5-settings')
   await p.getByRole('link', { name: 'Today' }).tap(); await p.getByRole('button', { name: /^Reading/ }).tap(); await p.getByText('✓ 20 min').waitFor()
   await noOverflow(p); await shot(p, '6-today')
-  await p.getByRole('link', { name: 'Catch up' }).tap(); await p.getByRole('button', { name: 'Exercise, Yesterday' }).tap(); await p.waitForTimeout(300)
+  await p.getByRole('link', { name: 'Last 7 days' }).tap(); await p.getByRole('button', { name: 'Exercise, Yesterday' }).tap(); await p.waitForTimeout(300)
   await noOverflow(p); await shot(p, '7-catch-up'); await p.waitForTimeout(1200)
   assert.equal(logs().length, 4)
   // offline, including a cold start
@@ -102,14 +104,57 @@ try {
   assert.equal(logs().length, 5)
   // a second device sees it all
   const desk = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' })
-  const d = await desk.newPage(); watch(d); await d.goto(url); await signIn(d, 'right'); await d.getByText('✓ 40 min').waitFor()
+  const d = await desk.newPage(); watch(d); await d.goto(url); await signInToday(d, 'right'); await d.getByText('✓ 40 min').waitFor()
   await d.waitForFunction(() => [...document.querySelectorAll('input')].some(i => i.value === 'První sníh')); await d.waitForTimeout(400); await shot(d, '9-desktop')
+  } else if (part === 'goals') {
+  const desk = await open({ viewport: { width: 1280, height: 900 } }), d = await desk.newPage(); watch(d); d.on('dialog', x => x.accept())
+  const button = (name, exact = true) => d.getByRole('button', { name, exact }), year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(new Date()).slice(0, 4)
+  await d.goto(url); await signIn(d, 'right'); await d.getByText('No goals yet').waitFor(); await d.waitForTimeout(300); await shot(d, 'g1-empty-' + port)
+  // a counted goal that follows moments by type
+  await button('Add the first one').click(); await d.getByLabel('What is the goal?').fill('20 concerts'); await d.getByLabel('Number to reach').fill('2'); await d.getByLabel('Of what?').fill('concerts')
+  await button('🎶 Concert').click(); await button('All of ' + year).click(); await shot(d, 'g2-form-' + port); await button('Save goal').click(); await d.getByText('0 of 2 concerts').waitFor()
+  await button('Add moment').click(); await d.getByLabel('What happened?').fill('Lucie'); await button('🎶 Concert').click()
+  await d.getByLabel('Add photos').setInputFiles([{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: await sharp({ create: { width: 900, height: 700, channels: 3, background: '#7a4fc0' } }).jpeg().toBuffer() }])
+  await button('Remove photo').waitFor(); await button('Save moment').click(); await d.getByText('1 of 2 concerts').waitFor()
+  await button('20 concerts').click(); await button('One more').click(); await button('You made it! Mark as done').waitFor(); await button('One less').click(); await button('Close').click()
+  // long-term with steps
+  await d.getByRole('link', { name: 'Goals', exact: true }).click(); await button('Add goal').click(); await d.getByLabel('What is the goal?').fill('Learn guitar'); await button('Bigger plan with steps').click(); await button('Save goal').click()
+  for (const s of ['Buy a guitar', 'First song', 'Play for friends']) { await d.getByLabel('New step').fill(s); await d.getByLabel('New step').press('Enter'); await d.getByLabel(s + ' done').waitFor() }
+  await button('Next').nth(1).click(); await d.getByLabel('Buy a guitar done').click(); await d.getByText('1 of 3 steps').first().waitFor(); await shot(d, 'g3-goal-' + port); await button('Close').click(); await d.getByText('Next: First song').waitFor()
+  // one-off, finished, turned into a moment
+  await button('Add goal').click(); await d.getByLabel('What is the goal?').fill('Swim in Mácháč'); await button('One single thing').click(); await d.getByLabel('Target date').fill(year + '-12-31'); await button('Save goal').click()
+  await d.getByRole('button', { name: /Swim in/ }).waitFor(); await shot(d, 'g4-goals-' + port)
+  await d.getByRole('button', { name: /Swim in/ }).click(); await button('Mark as done').click(); await button('Create a moment').click()
+  assert.equal(await d.getByLabel('What happened?').inputValue(), 'Swim in Mácháč'); await button('Save moment').click(); await d.getByText('Archive (1)').waitFor()
+  // drop, with undo
+  await d.getByRole('button', { name: /20 concerts/ }).click(); await button('Drop').click(); await button('Drop goal').click(); await d.getByText('Archive (2)').waitFor(); await button('Undo').click(); await d.getByText('Archive (1)').waitFor()
+  await d.getByRole('link', { name: 'Dashboard' }).click(); await button('Log Exercise').click(); await d.getByText('1 of 3 this week').waitFor(); await d.waitForTimeout(400); await noOverflow(d)
+  if (out) await d.screenshot({ path: out + '/g5-dashboard-' + port + '.png', fullPage: true })
+  await d.getByRole('link', { name: 'Today', exact: true }).click(); await d.getByRole('heading', { name: 'Next steps' }).waitFor(); await d.getByLabel('First song').click(); await d.getByLabel('Play for friends').waitFor()
+  await d.getByRole('link', { name: 'Dashboard' }).click(); await button('Arrange').click(); await d.getByRole('checkbox', { name: 'In numbers' }).click(); await button('Move Goals up').click(); await button('Close').click()
+  assert.equal(await d.getByRole('heading', { name: 'In numbers' }).count(), 0); assert.equal(await d.locator('.card h2').first().innerText(), 'Goals')
+  await d.waitForTimeout(1200); assert.equal(await d.getByText('Uploading').count(), 0)
+  // export, lose everything, restore on a clean device
+  await d.getByRole('link', { name: 'Settings' }).click(); const [dl] = await Promise.all([d.waitForEvent('download'), button('Export everything').click()])
+  assert.match(dl.suggestedFilename(), /^daydoo-.*\.zip$/); const file = await dl.path(); await d.getByText('with 1 photo.').waitFor(); await d.waitForTimeout(1000)
+  const before = Object.fromEntries(Object.entries(store).map(([k, v]) => [k, v.size])); const pictures = files.size
+  for (const k in store) store[k].clear(); files.clear()
+  const clean = await open({ viewport: { width: 1280, height: 900 } }), c = await clean.newPage(); watch(c)
+  await c.goto(url); await signIn(c, 'right'); await c.getByText('No goals yet').waitFor(); await c.getByRole('link', { name: 'Settings' }).click()
+  await c.getByLabel('Restore from export').setInputFiles(file); await c.getByRole('dialog').waitFor(); await c.waitForTimeout(200); await shot(c, 'g6-restore-' + port)
+  await c.getByRole('button', { name: 'Restore', exact: true }).click(); await c.getByText(/Restored \d+ items and 1 photo/).waitFor(); await c.waitForTimeout(1500)
+  assert.deepEqual([store.goals.size, store.moments.size, store.habit_logs.size, store.photos.size, files.size], [before.goals, before.moments, before.habit_logs, before.photos, pictures])
+  await c.getByRole('link', { name: 'Timeline' }).click(); await c.getByRole('button', { name: /Lucie/ }).waitFor(); await c.locator('.moment img').waitFor()
+  await c.getByRole('link', { name: 'Goals', exact: true }).click(); await c.getByText('1 of 2 concerts').waitFor()
+  // phone
+  const ph = await open({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2 }), p = await ph.newPage(); watch(p); await p.goto(url); await signIn(p, 'right'); await p.getByLabel('Best thing today').waitFor()
+  await p.getByRole('link', { name: 'Dashboard' }).click(); await p.locator('.latest img').waitFor(); await p.waitForTimeout(300); await noOverflow(p); if (out) await p.screenshot({ path: out + '/g7-phone-' + port + '.png', fullPage: true })
   } else if (part === 'moments') {
   const pic = async (name, w, h, a, b) => ({ name, mimeType: 'image/jpeg', buffer: await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="70%" cy="35%" r="15%" fill="#fff8"/></svg>`)).jpeg().toBuffer() })
   const pics = [await pic('a.jpg', 4000, 3000, '#2a7f4f', '#bfe36b'), await pic('b.jpg', 1500, 3000, '#3b4cc0', '#f2a65a'), await pic('c.jpg', 800, 600, '#802040', '#ffc83d')]
   const desk = await open({ viewport: { width: 1280, height: 900 } }), d = await desk.newPage(); watch(d)
   d.on('dialog', x => x.accept())
-  await d.goto(url); await signIn(d, 'right'); await d.getByRole('button', { name: /^Exercise/ }).click()
+  await d.goto(url); await signInToday(d, 'right'); await d.getByRole('button', { name: /^Exercise/ }).click()
   assert.equal(await d.getByText('Saved ✓').count(), 0); await d.getByLabel('Best thing today').fill('Ráno jsem běhal'); await d.getByText('Saved ✓').waitFor(); await d.getByRole('button', { name: 'Great' }).click(); await d.getByText('Saved ✓').waitFor(); await shot(d, 'saved-' + port)
   await d.getByRole('button', { name: 'Add moment' }).click()
   await d.getByLabel('What happened?').fill('Sparta – Slavia 2:1'); await d.getByRole('button', { name: '⚽ Football match' }).click()
@@ -154,7 +199,7 @@ try {
   await d.getByText('of 1024 MB used').waitFor(); await d.screenshot({ path: out + '/m7-settings-' + port + '.png', fullPage: true })
   } else {
   const desk = await open({ viewport: { width: 1280, height: 800 } }); const d = await desk.newPage(); watch(d)
-  await d.goto(url); await signIn(d, 'right'); await d.getByRole('button', { name: /^Exercise/ }).click(); await d.getByRole('button', { name: 'Undo', exact: true }).waitFor(); await d.waitForTimeout(400); await shot(d, process.env.FIREFOX ? 'undo-firefox' : 'undo-chrome'); await d.getByRole('button', { name: 'Undo Exercise' }).click(); await d.getByText('Exercise removed').waitFor(); await d.getByText('1 of 3 this week').waitFor({ state: 'detached' }); await d.getByRole('button', { name: 'Undo', exact: true }).click(); await d.getByText('1 of 3 this week').waitFor(); await d.getByRole('button', { name: 'Add emojis' }).click(); await d.getByRole('button', { name: '🎉', exact: true }).click(); await d.getByLabel('Any other emoji').fill('🦔'); await d.getByRole('button', { name: 'Remove 🦔' }).waitFor(); await shot(d, process.env.FIREFOX ? 'vibes-firefox' : 'vibes-chrome'); await d.getByRole('button', { name: 'Done' }).click(); await d.getByLabel('Best thing today').fill('x'); await d.waitForTimeout(1200)
+  await d.goto(url); await signInToday(d, 'right'); await d.getByRole('button', { name: /^Exercise/ }).click(); await d.getByRole('button', { name: 'Undo', exact: true }).waitFor(); await d.waitForTimeout(400); await shot(d, process.env.FIREFOX ? 'undo-firefox' : 'undo-chrome'); await d.getByRole('button', { name: 'Undo Exercise' }).click(); await d.getByText('Exercise removed').waitFor(); await d.getByText('1 of 3 this week').waitFor({ state: 'detached' }); await d.getByRole('button', { name: 'Undo', exact: true }).click(); await d.getByText('1 of 3 this week').waitFor(); await d.getByRole('button', { name: 'Add emojis' }).click(); await d.getByRole('button', { name: '🎉', exact: true }).click(); await d.getByLabel('Any other emoji').fill('🦔'); await d.getByRole('button', { name: 'Remove 🦔' }).waitFor(); await shot(d, process.env.FIREFOX ? 'vibes-firefox' : 'vibes-chrome'); await d.getByRole('button', { name: 'Done' }).click(); await d.getByLabel('Best thing today').fill('x'); await d.waitForTimeout(1200)
   // fill in earlier days from Today
   const iso = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(Date.now() - n * 864e5)
   await d.getByRole('button', { name: 'Previous day' }).click(); await d.getByLabel('Best thing that day').waitFor()
@@ -172,7 +217,7 @@ try {
   for (const l of store.habit_logs.values()) { l.date = '2026-01-05'; l.updated_at = new Date(clock++).toISOString() }
   for (const e of store.day_entries.values()) { e.deleted = true; e.updated_at = new Date(clock++).toISOString() }
   await signIn(d, 'right'); await d.getByText('Welcome back').waitFor(); await shot(d, '10-offer')
-  await d.getByRole('button', { name: 'No thanks' }).click(); await d.reload(); await d.getByRole('button', { name: /^Exercise/ }).waitFor()
+  await d.getByRole('button', { name: 'No thanks' }).click(); await d.reload(); await d.getByRole('button', { name: 'Log Exercise' }).waitFor()
   assert.equal(await d.getByText('Welcome back').count(), 0)
   }
   assert.deepEqual(problems, [])

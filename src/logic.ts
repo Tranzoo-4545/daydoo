@@ -1,5 +1,5 @@
-import type { DayEntry, Fields, Habit, HabitLog, Moment, MomentType, Photo } from './types'
-import { addDays, daysBetween, lastDays, monthOf, monthStart, weekStart } from './dates'
+import type { DayEntry, Fields, Goal, Habit, HabitLog, Moment, MomentType, Photo } from './types'
+import { addDays, daysBetween, format, lastDays, monthOf, monthStart, weekStart } from './dates'
 
 export const inSeason = (h: Pick<Habit, 'season'>, date: string) =>
   h.season.length === 0 || h.season.includes(monthOf(date))
@@ -129,3 +129,55 @@ export function onThisDay(moments: Moment[], entries: DayEntry[], photos: Photo[
 }
 
 export const coverOf = (m: Moment, photos: Photo[]) => photos.find(p => p.id === m.cover_photo_id) ?? photos[0]
+
+export const blankGoal: Fields<Goal> = {
+  title: '', type: 'counted', why: '', area: '', start_date: null, target_date: null, status: 'active', drop_reason: '', done_on: null,
+  target_value: 10, unit: '', count_what: 'times', manual_count: 0, habit_ids: [], type_ids: [], tags: [], steps: [], next_step_id: null,
+}
+/** Counted goals: linked habits (days, or amounts added up) + matching moments + anything added by hand. */
+export function goalProgress(g: Goal, moments: Moment[], logs: HabitLog[], now: string): { done: number; target: number } {
+  if (g.type === 'long') return { done: g.steps.filter(s => s.done).length, target: g.steps.length }
+  if (g.type === 'one') return { done: g.status === 'done' ? 1 : 0, target: 1 }
+  const last = g.target_date && g.target_date < now ? g.target_date : now
+  const inside = (r: { deleted: boolean; date: string }) => !r.deleted && r.date <= last && (!g.start_date || r.date >= g.start_date)
+  const own = logs.filter(l => inside(l) && g.habit_ids.includes(l.habit_id))
+  const fromHabits = g.count_what === 'amount' ? sum(own) : new Set(own.map(l => l.habit_id + l.date)).size
+  // A moment that matches in several ways still counts once.
+  const fromMoments = moments.filter(m => inside(m) &&
+    (m.goal_ids.includes(g.id) || (m.type_id && g.type_ids.includes(m.type_id)) || m.tags.some(t => g.tags.includes(t)))).length
+  return { done: Math.max(0, Math.round((fromHabits + fromMoments + g.manual_count) * 100) / 100), target: g.target_value ?? 1 }
+}
+/** The step marked as next, or the first open one. */
+export const nextStep = (g: Goal) =>
+  g.type !== 'long' ? undefined : g.steps.find(s => s.id === g.next_step_id && !s.done) ?? g.steps.find(s => !s.done)
+
+/** Neutral wording, also when the date has passed. */
+export function dueText(g: Pick<Goal, 'target_date'>, now: string): string {
+  if (!g.target_date) return ''
+  const n = daysBetween(now, g.target_date)
+  return n === 0 ? 'planned for today' : n === 1 ? 'due tomorrow' : n > 1 && n <= 30 ? `due in ${n} days`
+    : `${n < 0 ? 'was planned for' : 'by'} ${format(g.target_date, { day: 'numeric', month: 'long', year: 'numeric' })}`
+}
+export const dueSoon = (g: Goal, now: string) => !!g.target_date && daysBetween(now, g.target_date) <= 30
+export const byDueDate = (a: Goal, b: Goal) => (a.target_date ?? '9999').localeCompare(b.target_date ?? '9999') || a.title.localeCompare(b.title, 'cs')
+
+export interface Figure { id: string; label: string; month: number; year: number; unit: string }
+/** This month and this year in numbers. Rows without anything this year are left out. */
+export function figures(all: { moments: Moment[]; entries: DayEntry[]; logs: HabitLog[]; types: MomentType[]; habits: Habit[] }, now: string): Figure[] {
+  const within = <T extends { deleted: boolean; date: string }>(rows: T[], from: string) => rows.filter(r => !r.deleted && r.date >= from && r.date <= now)
+  const count = (from: string) => {
+    const moments = within(all.moments, from), logs = within(all.logs, from)
+    const entries = within(all.entries, from).filter(e => e.best || e.journal || e.mood || e.vibes.length)
+    return {
+      active: new Set([...moments, ...logs, ...entries].map(r => r.date)).size,
+      type: (id: string) => moments.filter(m => m.type_id === id).length,
+      habit: (h: Habit) => { const own = logs.filter(l => l.habit_id === h.id); return h.kind === 'amount' ? sum(own) : days(own) },
+    }
+  }
+  const m = count(monthStart(now)), y = count(now.slice(0, 4) + '-01-01')
+  return [
+    { id: 'active', label: 'Active days', month: m.active, year: y.active, unit: '' },
+    ...all.types.map(t => ({ id: t.id, label: `${t.icon} ${t.name}`, month: m.type(t.id), year: y.type(t.id), unit: '' })),
+    ...all.habits.filter(h => !h.deleted).map(h => ({ id: h.id, label: h.name, month: m.habit(h), year: y.habit(h), unit: h.kind === 'amount' ? h.unit : 'days' })),
+  ].filter(f => f.year > 0)
+}

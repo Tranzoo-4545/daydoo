@@ -89,7 +89,7 @@ test('more rows than one page, and undo syncs', async () => {
   expect((await db.habit_logs.get(ids[0]))?.deleted).toBe(true)
 })
 
-const blank = { title: 'Zápas', date: '2026-12-31', end_date: null, type_id: 'starter-football', place: '', people: [], tags: ['a', 'b'], rating: null, note: '', journal: '', cover_photo_id: null }
+const blank = { title: 'Zápas', date: '2026-12-31', end_date: null, type_id: 'starter-football', place: '', people: [], tags: ['a', 'b'], rating: null, note: '', journal: '', cover_photo_id: null, goal_ids: [] }
 const pic = (id: string) => ({ id, width: 1, height: 1, size: 3, full: new Blob(['f']), thumb: new Blob(['t']) })
 
 test('a failed photo upload holds back only the photo', async () => {

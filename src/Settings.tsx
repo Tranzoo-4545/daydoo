@@ -3,6 +3,7 @@ import { addHabit, deleteHabit, updateHabit } from './db'
 import { blankHabit, num, parseAmount } from './logic'
 import type { Fields, Habit } from './types'
 import { logout } from './session'
+import { BackupSettings } from './BackupSettings'
 import { Choice, ColorPicker, IconPicker } from './forms'
 import { LabelSettings, StorageSettings, TypeSettings } from './MomentSettings'
 import { VibeSettings } from './Vibes'
@@ -52,6 +53,7 @@ export function Settings() {
         <h2>Appearance</h2>
         <Choice value={theme} onChange={pickTheme} options={[['auto', 'Same as device'], ['light', 'Light'], ['dark', 'Dark']]} />
       </section>
+      <BackupSettings />
       <StorageSettings />
       <section>
         <h2>Account</h2>

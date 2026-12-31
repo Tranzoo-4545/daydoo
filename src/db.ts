@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
-import type { DayEntry, Fields, Habit, HabitLog, Moment, MomentType, Photo, PhotoFile, Row, Setting } from './types'
+import type { DayEntry, Fields, Goal, Habit, HabitLog, Moment, MomentType, Photo, PhotoFile, Row, Setting } from './types'
 
 export const db = new Dexie('daydoo') as Dexie & {
   habits: EntityTable<Habit, 'id'>
@@ -9,6 +9,7 @@ export const db = new Dexie('daydoo') as Dexie & {
   moment_types: EntityTable<MomentType, 'id'>
   moments: EntityTable<Moment, 'id'>
   photos: EntityTable<Photo, 'id'>
+  goals: EntityTable<Goal, 'id'>
   photo_files: EntityTable<PhotoFile, 'id'>
   meta: Table<{ key: string; value: string }, string>
 }
@@ -20,9 +21,11 @@ db.version(2).stores({ app_settings: 'id, dirty' }).upgrade(tx =>
 db.version(3).stores({
   moment_types: 'id, dirty', moments: 'id, dirty, date', photos: 'id, dirty, moment_id', photo_files: 'id, uploaded',
 })
+db.version(4).stores({ goals: 'id, dirty' }).upgrade(tx =>
+  tx.table('moments').toCollection().modify((m: Moment) => { m.goal_ids ??= [] }))
 
 // The order matters: logs refer to habits, moments to types, photos to moments.
-export const syncTables = ['habits', 'habit_logs', 'day_entries', 'app_settings', 'moment_types', 'moments', 'photos'] as const
+export const syncTables = ['habits', 'habit_logs', 'day_entries', 'app_settings', 'moment_types', 'goals', 'moments', 'photos'] as const
 export type SyncTable = (typeof syncTables)[number]
 
 let onWrite = () => {}
@@ -58,6 +61,27 @@ export const saveSetting = (id: string, value: unknown) => save('app_settings', 
 export async function saveType(t: Partial<MomentType>, id: string = crypto.randomUUID()) { await save('moment_types', id, {}, t); return id }
 export const updateMoment = (id: string, p: Partial<Moment>) => save('moments', id, {}, p)
 export const updatePhoto = (id: string, p: Partial<Photo>) => save('photos', id, {}, p)
+
+export async function saveGoal(g: Partial<Goal>, id: string = crypto.randomUUID()) { await save('goals', id, {}, g); return id }
+
+const { stringify } = JSON
+/** Writes rows from a backup. Existing rows are only touched when `overwrite` is on. Nothing is ever deleted. */
+export async function restoreRows(table: SyncTable, rows: Row[], overwrite: boolean) {
+  const t = db.table<Row>(table)
+  let written = 0
+  await db.transaction('rw', t, async () => {
+    for (const row of rows) {
+      const old = await t.get(row.id)
+      if (old && (row.deleted || (!old.deleted && !overwrite))) continue
+      const next = { ...old, ...row }
+      if (old && Object.keys(row).every(k => stringify(row[k as keyof Row]) === stringify(old[k as keyof Row]))) continue
+      await t.put({ ...next, dirty: 1, rev: (old?.rev ?? 0) + 1 })
+      if (!row.deleted) written++
+    }
+  })
+  onWrite()
+  return written
+}
 
 export interface FormPhoto { id: string; width: number; height: number; size: number; full?: Blob; thumb?: Blob }
 /** Saves a moment together with its photos. New photos carry their files; the rest are already stored. */
