@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
 import { format, friendly } from './dates'
-import { coverOf, covers, monthGrid, noFilter, shiftMonth, timeline, type Day, type Filter } from './logic'
+import { coverOf, covers, monthGrid, noFilter, num, shiftMonth, timeline, type Day, type Filter } from './logic'
 import type { Habit, HabitLog } from './types'
 import { DayCard, moods } from './DayCard'
 import { Choice } from './forms'
@@ -59,7 +59,11 @@ function Marks({ logs, habits }: { logs: HabitLog[]; habits: Habit[] }) {
   const done = habits.filter(h => !h.deleted && logs.some(l => l.habit_id === h.id)).sort((a, b) => a.sort_order - b.sort_order)
   const notes = logs.filter(l => l.note)
   if (!done.length) return null
-  return <div className="marks">{done.map(h => <span key={h.id} className={`dot c-${h.color}`} title={h.name} role="img" aria-label={h.name}>{h.icon}</span>)}
+  return <div className="marks">{done.map(h => {
+    // Words and a tick, no emoji: next to the mood and vibes an icon looks like one more of those.
+    const own = logs.filter(l => l.habit_id === h.id), total = own.reduce((a, l) => a + (l.amount ?? 0), 0)
+    return <span key={h.id} className={`habit-mark c-${h.color}`}><b>✓</b> {h.name}{total ? ` ${num(total)} ${h.unit}` : own.length > 1 ? ` ${own.length}×` : ''}</span>
+  })}
     {notes.length > 0 && <small>{notes.map(l => l.note).join(' · ')}</small>}</div>
 }
 

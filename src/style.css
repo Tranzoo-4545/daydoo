@@ -156,7 +156,10 @@ select { font: inherit; color: inherit; min-height: 44px; border-radius: 12px; b
 .about { display: grid; gap: 7px; padding: 14px 16px; } .about strong { font-size: 1.15rem; line-height: 1.25; }
 .note { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .entry { display: grid; gap: 4px; } .faces { font-size: 1.35rem; letter-spacing: 4px; }
-.marks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .marks .dot { width: 32px; height: 32px; font-size: 1rem; border-radius: 10px; } .marks small { color: var(--soft); }
+.marks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.habit-mark { border: 1.5px solid var(--c); border-radius: 8px; padding: 2px 9px; font-size: .88rem; font-weight: 600; }
+.habit-mark b { color: color-mix(in srgb, var(--c) 70%, var(--ink)); }
+ .marks small { color: var(--soft); }
 .memory.memory { justify-items: stretch; background: color-mix(in srgb, var(--sun) 22%, var(--card)); border-radius: 22px; padding: 16px; }
 
 .calendar { width: 100%; } .calendar > * { width: 100%; }

@@ -124,7 +124,7 @@ try {
   const meta = await Promise.all([...files].filter(([k]) => !k.includes('thumb')).map(async ([, v]) => ({ ...(await sharp(v).metadata()), bytes: v.length })))
   assert.deepEqual(meta.map(m => `${m.width}x${m.height}`).sort(), ['1600x1200', '800x1600', '800x600']); assert.ok(meta.every(m => m.bytes < 330000))
   // timeline: search without diacritics, filters, calendar
-  await d.getByRole('link', { name: 'Timeline' }).click(); const card = d.getByRole('button', { name: /Sparta/ }); await card.waitFor(); await d.waitForTimeout(400)
+  await d.getByRole('link', { name: 'Timeline' }).click(); const card = d.getByRole('button', { name: /Sparta/ }); await card.waitFor(); await d.getByText('✓ Exercise').waitFor(); await d.waitForTimeout(400)
   await noOverflow(d); await shot(d, 'm2-timeline-' + port)
   await d.getByLabel('Search').fill('behal'); await d.getByText('Ráno jsem běhal').waitFor(); assert.equal(await card.count(), 0)
   await d.getByLabel('Search').fill('letna gol'); await card.waitFor(); await d.getByRole('button', { name: 'Clear' }).click()
