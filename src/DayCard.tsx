@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, saveDay } from './db'
 import type { DayEntry } from './types'
+import { useSession } from './session'
 import { useToday } from './ui'
 import { VibePicker } from './Vibes'
 
@@ -25,8 +26,17 @@ export function DayCard({ date }: { date: string }) {
         <summary>{entry?.journal ? 'Your journal' : 'Write more'}</summary>
         <Text label="Journal" name="journal" date={date} entry={entry} long />
       </details>
+      <SavedNote entry={entry} />
     </section>
   )
+}
+
+/** Appears once something changes, and only says "Saved" when the server has it too. */
+function SavedNote({ entry }: { entry: DayEntry | null }) {
+  const { online, error } = useSession()
+  const [before] = useState(entry?.rev ?? 0)
+  const changed = (entry?.rev ?? 0) !== before
+  return <p className="saved" role="status">{!changed ? '' : !entry!.dirty ? 'Saved ✓' : online && !error ? 'Saving…' : 'Saved on this device, will sync later'}</p>
 }
 
 function Text({ label, name, date, entry, long }: { label: string; name: 'best' | 'journal'; date: string; entry: DayEntry | null; long?: boolean }) {

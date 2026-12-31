@@ -200,3 +200,4 @@ meter { width: 260px; height: 14px; }
 }
 main > section > .field { width: 100%; }
 .toast > span:last-child { padding-right: 10px; }
+.saved { min-height: 1.45em; color: var(--main); font-weight: 600; font-size: .93rem; }
