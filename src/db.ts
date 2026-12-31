@@ -35,7 +35,8 @@ export async function deleteHabit(id: string) {
   await updateHabit(id, { deleted: true })
 }
 export async function addLog(l: Fields<HabitLog>) {
-  const id = crypto.randomUUID()
+  // Starts with the time, so sorting by id gives the order of logging.
+  const id = `${Date.now().toString(36)}-${crypto.randomUUID()}`
   await save('habit_logs', id, l, {})
   return id
 }

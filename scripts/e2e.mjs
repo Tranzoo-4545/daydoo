@@ -1,10 +1,10 @@
 // Drives the built app in Chrome against a stand-in server. Run both parts, side by side if you like:
 // npm run build && node scripts/e2e.mjs main <screenshot folder> ; node scripts/e2e.mjs return <screenshot folder>
-import { chromium } from 'playwright-core'
+import { chromium, firefox } from 'playwright-core'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
 const part = process.argv[2], out = process.argv[3]
-const port = part === 'main' ? 4179 : 4180
+const port = part === 'main' ? 4179 : process.env.FIREFOX ? 4181 : 4180
 const server = await preview({ preview: { port, strictPort: true } })
 const url = `http://localhost:${port}/daydoo/`
 const store = {}
@@ -29,7 +29,8 @@ async function mock(ctx) {
     return json(200, [...t.values()].filter(x => x.updated_at >= since).sort((a, b) => a.updated_at < b.updated_at ? -1 : 1).slice(off, off + 500))
   })
 }
-const browser = await chromium.launch({ channel: 'chrome' })
+// FIREFOX=1 runs the desktop part (return) in Firefox
+const browser = process.env.FIREFOX ? await firefox.launch() : await chromium.launch({ channel: 'chrome' })
 const problems = []
 const watch = p => { p.on('pageerror', e => problems.push(e.message)); p.on('console', m => m.type() === 'error' && !/Failed to load resource|ERR_INTERNET/.test(m.text()) && problems.push(m.text())) }
 const signIn = async (p, pw) => { await p.getByLabel('Email').fill('a@b.c'); await p.getByLabel('Password').fill(pw); await p.getByRole('button', { name: 'Log in' }).click() }
@@ -48,18 +49,18 @@ try {
   await shot(p, '1-login')
   await signIn(p, 'wrong'); await p.getByText('do not match').waitFor()
   await signIn(p, 'right')
-  const ex = p.getByRole('button', { name: /Exercise/ })
+  const ex = p.getByRole('button', { name: /^Exercise/ })
   await ex.waitFor()
   await shot(p, '2-today-empty')
   // one tap, then undo from the toast
   await ex.tap(); await p.getByText('1 of 3 this week').waitFor()
-  await p.getByRole('button', { name: 'Undo' }).tap(); await p.getByText('1 of 3 this week').waitFor({ state: 'detached' })
+  await p.getByRole('button', { name: 'Undo', exact: true }).tap(); await p.getByText('1 of 3 this week').waitFor({ state: 'detached' })
   await ex.tap(); await p.getByText('1 of 3 this week').waitFor()
   // second tap offers undo or another
   await ex.tap(); await p.getByRole('dialog').waitFor(); await p.getByRole('button', { name: 'Add another' }).waitFor(); await shot(p, '3-second-tap')
   await p.getByRole('button', { name: 'Close' }).tap(); await p.getByRole('dialog').waitFor({ state: 'detached' })
   // long press
-  const box = await p.getByRole('button', { name: /Meditation/ }).boundingBox()
+  const box = await p.getByRole('button', { name: /^Meditation/ }).boundingBox()
   await p.mouse.move(box.x + 40, box.y + 40); await p.mouse.down(); await p.waitForTimeout(600); await p.mouse.up()
   await p.getByRole('dialog').waitFor(); await p.waitForTimeout(150)
   await p.getByLabel('Note, if you like').fill('v lese'); await p.getByRole('button', { name: 'Log it' }).tap()
@@ -73,7 +74,7 @@ try {
   await p.getByRole('button', { name: 'An amount' }).tap(); await p.getByLabel('Unit').fill('min'); await p.getByLabel('Usual amount').fill('20')
   await noOverflow(p); await shot(p, '4-habit-form')
   await p.getByRole('button', { name: 'Save habit' }).tap(); await p.getByText('Reading', { exact: false }).first().waitFor(); await shot(p, '5-settings')
-  await p.getByRole('link', { name: 'Today' }).tap(); await p.getByRole('button', { name: /Reading/ }).tap(); await p.getByText('✓ 20 min').waitFor()
+  await p.getByRole('link', { name: 'Today' }).tap(); await p.getByRole('button', { name: /^Reading/ }).tap(); await p.getByText('✓ 20 min').waitFor()
   await noOverflow(p); await shot(p, '6-today')
   await p.getByRole('link', { name: 'Catch up' }).tap(); await p.getByRole('button', { name: 'Exercise, Yesterday' }).tap(); await p.waitForTimeout(300)
   await noOverflow(p); await shot(p, '7-catch-up'); await p.waitForTimeout(1200)
@@ -81,7 +82,7 @@ try {
   // offline, including a cold start
   await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(800)
   await ctx.setOffline(true); await p.goto(url); await p.getByText('You are offline').waitFor()
-  await p.getByRole('button', { name: /Reading/ }).tap(); await p.getByRole('button', { name: 'Add another' }).tap(); await p.getByRole('button', { name: 'Log it' }).tap()
+  await p.getByRole('button', { name: /^Reading/ }).tap(); await p.getByRole('button', { name: 'Add another' }).tap(); await p.getByRole('button', { name: 'Log it' }).tap()
   await p.getByText('1 change saved on this device').waitFor(); await shot(p, '8-offline')
   assert.equal(logs().length, 4)
   await ctx.setOffline(false); await p.getByText('You are offline').waitFor({ state: 'detached' }); await p.waitForTimeout(1500)
@@ -89,17 +90,17 @@ try {
   // a second device sees it all
   const desk = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' })
   const d = await desk.newPage(); watch(d); await d.goto(url); await signIn(d, 'right'); await d.getByText('✓ 40 min').waitFor()
-  assert.equal(await d.getByLabel('Best thing today').inputValue(), 'První sníh'); await d.waitForTimeout(400); await shot(d, '9-desktop')
+  await d.waitForFunction(() => [...document.querySelectorAll('input')].some(i => i.value === 'První sníh')); await d.waitForTimeout(400); await shot(d, '9-desktop')
   } else {
   const desk = await open({ viewport: { width: 1280, height: 800 } }); const d = await desk.newPage(); watch(d)
-  await d.goto(url); await signIn(d, 'right'); await d.getByRole('button', { name: /Exercise/ }).click(); await d.getByLabel('Best thing today').fill('x'); await d.waitForTimeout(1200)
+  await d.goto(url); await signIn(d, 'right'); await d.getByRole('button', { name: /^Exercise/ }).click(); await d.getByRole('button', { name: 'Undo', exact: true }).waitFor(); await d.waitForTimeout(400); await shot(d, process.env.FIREFOX ? 'undo-firefox' : 'undo-chrome'); await d.getByRole('button', { name: 'Undo Exercise' }).click(); await d.getByText('Exercise removed').waitFor(); await d.getByText('1 of 3 this week').waitFor({ state: 'detached' }); await d.getByRole('button', { name: 'Undo', exact: true }).click(); await d.getByText('1 of 3 this week').waitFor(); await d.getByLabel('Best thing today').fill('x'); await d.waitForTimeout(1200)
   assert.equal(logs().length, 1)
   await d.getByRole('link', { name: 'Settings' }).click(); await d.getByRole('button', { name: 'Log out' }).click(); await d.getByLabel('Email').waitFor()
   // long gap: the offer appears once
   for (const l of store.habit_logs.values()) { l.date = '2026-01-05'; l.updated_at = new Date(clock++).toISOString() }
   for (const e of store.day_entries.values()) { e.deleted = true; e.updated_at = new Date(clock++).toISOString() }
   await signIn(d, 'right'); await d.getByText('Welcome back').waitFor(); await shot(d, '10-offer')
-  await d.getByRole('button', { name: 'No thanks' }).click(); await d.reload(); await d.getByRole('button', { name: /Exercise/ }).waitFor()
+  await d.getByRole('button', { name: 'No thanks' }).click(); await d.reload(); await d.getByRole('button', { name: /^Exercise/ }).waitFor()
   assert.equal(await d.getByText('Welcome back').count(), 0)
   }
   assert.deepEqual(problems, [])

@@ -61,5 +61,9 @@ export async function logHabit(h: Habit, date: string, amount = h.kind === 'amou
   const id = await addLog({ habit_id: h.id, date, amount, note })
   say(`${h.name} logged${amount ? `, ${num(amount)} ${h.unit}` : ''}`, () => updateLog(id, { deleted: true }))
 }
+export function removeLog(id: string, what: string) {
+  updateLog(id, { deleted: true })
+  say(`${what} removed`, () => updateLog(id, { deleted: false }))
+}
 /** An amount habit without a usual amount has to ask first. */
 export const oneTap = (h: Habit) => h.kind === 'tick' || h.usual_amount != null

@@ -4,7 +4,7 @@ import { db, updateLog } from './db'
 import { friendly } from './dates'
 import { num, parseAmount } from './logic'
 import type { Habit, HabitLog } from './types'
-import { logHabit, say, Sheet, useToday } from './ui'
+import { logHabit, removeLog, Sheet, useToday } from './ui'
 
 /** Everything logged for one habit on one day, and a form to add more. */
 export function HabitSheet({ habit, date: initial, adding, onClose }: { habit: Habit; date: string; adding?: boolean; onClose: () => void }) {
@@ -39,7 +39,7 @@ function LogRow({ log, habit }: { log: HabitLog; habit: Habit }) {
       {habit.kind === 'amount' && <label className="amount"><input inputMode="decimal" aria-label={`Amount in ${habit.unit}`} value={amount}
         onChange={e => { setAmount(e.target.value); const n = parseAmount(e.target.value); if (n || !e.target.value) updateLog(log.id, { amount: n }) }} />{habit.unit}</label>}
       <input aria-label="Note" placeholder="Note" value={note} onChange={e => { setNote(e.target.value); updateLog(log.id, { note: e.target.value }) }} />
-      <button onClick={() => { updateLog(log.id, { deleted: true }); say('Removed', () => updateLog(log.id, { deleted: false })) }}>Undo</button>
+      <button onClick={() => removeLog(log.id, habit.name)}>Undo</button>
     </div>
   )
 }

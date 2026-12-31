@@ -5,7 +5,7 @@ import { addDays, format, monthStart } from './dates'
 import { gapKey, isVisible, num, summary } from './logic'
 import type { DayEntry, Habit, HabitLog } from './types'
 import { HabitSheet } from './HabitSheet'
-import { logHabit, oneTap, useHabits, useLogs, useToday } from './ui'
+import { logHabit, oneTap, removeLog, useHabits, useLogs, useToday } from './ui'
 
 export function Today() {
   const now = useToday()
@@ -29,7 +29,7 @@ export function Today() {
 }
 
 function Tile({ habit, logs, now, open }: { habit: Habit; logs: HabitLog[]; now: string; open: (adding: boolean) => void }) {
-  const done = logs.filter(l => l.habit_id === habit.id && l.date === now)
+  const done = logs.filter(l => l.habit_id === habit.id && l.date === now).sort((a, b) => (a.id < b.id ? -1 : 1))
   const total = done.reduce((a, l) => a + (l.amount ?? 0), 0)
   const press = useRef<{ timer?: ReturnType<typeof setTimeout>; long: boolean; x: number; y: number }>({ long: false, x: 0, y: 0 })
   const cancel = () => clearTimeout(press.current.timer)
@@ -54,6 +54,7 @@ function Tile({ habit, logs, now, open }: { habit: Habit; logs: HabitLog[]; now:
         <span className="sub">{summary(habit, logs, now)}</span>
         {done.length > 0 && <span className="mark">✓{total ? ` ${num(total)} ${habit.unit}` : done.length > 1 ? ` ${done.length}×` : ''}</span>}
       </button>
+      {done.length > 0 && <button className="tile-undo" aria-label={`Undo ${habit.name}`} onClick={() => removeLog(done.at(-1)!.id, habit.name)}>Undo</button>}
     </div>
   )
 }
