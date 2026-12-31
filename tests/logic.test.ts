@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { addDays, addMonths, lastDays, today, weekStart } from '../src/dates'
-import { axisTicks, blankGoal, decisionDue, blankHabit, dueText, emojisIn, figures, gapKey, goalProgress, grouped, inSeason, mergeOrder, monthGrid, nextStep, noFilter, onThisDay, parseAmount, shiftMonth, rolling, summary, timeline } from '../src/logic'
+import { axisTicks, blankGoal, decisionDue, blankHabit, dueText, emojisIn, figures, gapKey, goalProgress, grouped, logTotals, inSeason, mergeOrder, monthGrid, nextStep, noFilter, onThisDay, parseAmount, shiftMonth, rolling, summary, timeline } from '../src/logic'
 import type { DayEntry, Goal, Habit, HabitLog, MeasureLog, Moment, Photo } from '../src/types'
 
 const base = { deleted: false, dirty: 0 as const, rev: 0 }
@@ -137,4 +137,10 @@ test('activities are listed after habits, and empty groups are left out', () => 
   const read = habit({ id: 'r', mode: 'record' }), run = habit()
   expect(grouped([read, run])).toEqual([['Habits', [run]], ['Activities', [read]]])
   expect(grouped([read])).toEqual([['Activities', [read]]])
+})
+
+test('monthly totals count days, add amounts, and put habits before activities', () => {
+  const read = habit({ id: 'r', mode: 'record', kind: 'amount', unit: 'min', sort_order: 0 }), run = habit({ sort_order: 5 })
+  const logs = [log('2026-12-01'), log('2026-12-01'), log('2026-12-02'), { ...log('2026-12-01', 20), habit_id: 'r' }, { ...log('2026-12-03', 25), habit_id: 'r' }, { ...log('2026-12-04'), deleted: true }]
+  expect(logTotals(logs, [read, run, habit({ id: 'unused' })]).map(t => [t.habit.id, t.days, t.total])).toEqual([['h', 2, 0], ['r', 2, 45]])
 })

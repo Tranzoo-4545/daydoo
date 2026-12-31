@@ -105,6 +105,12 @@ export function timeline(
   return [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1))
 }
 
+/** Habits, then activities, that were logged, each with its number of days and total amount. */
+export function logTotals(logs: HabitLog[], habits: Habit[]) {
+  const sorted = habits.filter(h => !h.deleted).sort((a, b) => Number(isActivity(a)) - Number(isActivity(b)) || a.sort_order - b.sort_order)
+  return sorted.map(habit => { const own = logs.filter(l => !l.deleted && l.habit_id === habit.id); return { habit, days: days(own), total: sum(own) } }).filter(t => t.days)
+}
+
 export const covers = (m: Moment, date: string) => m.date <= date && date <= (m.end_date ?? m.date)
 
 /** Whole weeks, Monday to Sunday, covering a month given as 'YYYY-MM'. */

@@ -108,6 +108,7 @@ try {
   const d = await desk.newPage(); watch(d); await d.goto(url); await signInToday(d, 'right'); await d.getByText('✓ 40 min').waitFor()
   await d.waitForFunction(() => [...document.querySelectorAll('input')].some(i => i.value === 'První sníh')); await d.waitForTimeout(400); await shot(d, '9-desktop')
   await d.getByRole('link', { name: 'Dashboard' }).click(); await d.getByRole('heading', { name: 'Activities' }).waitFor(); await d.waitForTimeout(300); await shot(d, '10-dashboard')
+  await d.getByRole('link', { name: 'Timeline', exact: true }).click(); await d.getByRole('button', { name: 'Calendar' }).click(); await d.getByRole('button', { name: /^Today, Great, První sníh, Exercise, Meditation, Reading$/ }).waitFor(); await d.getByText('1 day, 40 min').waitFor()
   await d.getByRole('link', { name: 'Settings' }).click(); await d.getByRole('button', { name: 'Add activity' }).waitFor(); await shot(d, '11-settings')
   await d.getByRole('button', { name: 'Add activity' }).click(); await d.getByLabel('Find an icon').waitFor(); await d.waitForTimeout(300); await shot(d, '12-icons')
   await d.getByRole('dialog').getByLabel('Any other emoji').click(); await d.keyboard.press('End'); await d.keyboard.insertText('🦊'); assert.equal(await d.getByRole('dialog').getByLabel('Any other emoji').inputValue(), '🦊')
@@ -132,7 +133,7 @@ try {
   await d.getByRole('button', { name: /Swim in/ }).click(); await button('Mark as done').click(); await button('Create a moment').click()
   assert.equal(await d.getByLabel('What happened?').inputValue(), 'Swim in Mácháč'); await button('Save moment').click(); await d.getByText('Archive (1)').waitFor()
   // drop, with undo
-  await d.getByRole('button', { name: /20 concerts/ }).click(); await button('Drop').click(); await button('Drop goal').click(); await d.getByText('Archive (2)').waitFor(); await button('Undo').click(); await d.getByText('Archive (1)').waitFor()
+  await d.locator('button.goal', { hasText: '20 concerts' }).click(); await button('Drop').click(); await button('Drop goal').click(); await d.getByText('Archive (2)').waitFor(); await button('Undo').click(); await d.getByText('Archive (1)').waitFor()
   await d.getByRole('link', { name: 'Dashboard' }).click(); await button('Log Exercise').click(); await d.getByText('1 of 3 this week').waitFor(); await d.waitForTimeout(400); await noOverflow(d)
   if (out) await d.screenshot({ path: out + '/g5-dashboard-' + port + '.png', fullPage: true })
   await d.getByRole('link', { name: 'Today', exact: true }).click(); await d.getByRole('heading', { name: 'Next steps' }).waitFor(); await d.getByLabel('First song').click(); await d.getByLabel('Play for friends').waitFor()

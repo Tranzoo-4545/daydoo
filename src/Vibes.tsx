@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, saveSetting } from './db'
 import { defaultVibes, emojisIn } from './logic'
@@ -24,8 +24,12 @@ function EmojiInput({ onAdd }: { onAdd: (emojis: string[]) => void }) {
 export function VibePicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const set = useVibeSet()
   const [open, setOpen] = useState(false)
+  // Remembers the newest choice, so a second quick click does not undo the first before it is shown.
+  const latest = useRef(value)
+  useEffect(() => { latest.current = value }, [value.join()])
+  const change = (v: string[]) => { latest.current = v; onChange(v) }
   if (!set) return null
-  const toggle = (e: string) => onChange(value.includes(e) ? value.filter(x => x !== e) : [...value, e])
+  const toggle = (e: string) => change(latest.current.includes(e) ? latest.current.filter(x => x !== e) : [...latest.current, e])
   return (
     <div className="group" role="group" aria-label="Vibe">
       <span>Vibe</span>
@@ -37,7 +41,7 @@ export function VibePicker({ value, onChange }: { value: string[]; onChange: (v:
         <div className="icons">{unique([...set, ...value]).map(e =>
           <button key={e} aria-label={e} aria-pressed={value.includes(e)} onClick={() => toggle(e)}>{e}</button>)}</div>
         <EmojiInput onAdd={found => {
-          onChange(unique([...value, ...found]))
+          change(unique([...latest.current, ...found]))
           // A new emoji joins the set, so it is one click away next time.
           if (found.some(e => !set.includes(e))) saveSetting('vibes', unique([...set, ...found]))
         }} />

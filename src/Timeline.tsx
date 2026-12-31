@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
 import { format, friendly } from './dates'
-import { coverOf, covers, monthGrid, noFilter, num, shiftMonth, timeline, type Day, type Filter } from './logic'
-import type { Habit, HabitLog } from './types'
+import { coverOf, covers, logTotals, monthGrid, noFilter, num, shiftMonth, timeline, type Day, type Filter } from './logic'
+import type { Habit, HabitLog, Moment } from './types'
 import { viewDecision } from './Decisions'
 import { DayCard, moods } from './DayCard'
 import { Choice } from './forms'
@@ -32,7 +32,7 @@ export function Timeline() {
       <option value="">{label}</option>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
   const same = (l: string[]) => l.map(x => [x, x] as [string, string])
   return (
-    <main className="timeline">
+    <main className={view === 'calendar' ? 'timeline wide' : 'timeline'}>
       <div className="head"><h1>Timeline</h1><button className="primary" onClick={() => newMoment()}>Add moment</button></div>
       <Choice value={view} onChange={setView} options={[['list', 'List'], ['calendar', 'Calendar']]} />
       <div className="filters">
@@ -43,7 +43,7 @@ export function Timeline() {
         {view === 'list' && select('Any year', 'year', same(years))}
         {filtered && <button className="quiet" onClick={() => set(noFilter)}>Clear</button>}
       </div>
-      {view === 'calendar' ? <Calendar month={month} setMonth={setMonth} days={days} data={data} now={now} pick={setDay} />
+      {view === 'calendar' ? <Calendar month={month} setMonth={setMonth} days={days} data={data} habits={rest.habits} now={now} pick={setDay} />
         : days.length === 0 ? <p className="empty">{filtered ? 'Nothing matches. Try fewer filters.' : 'Your days will collect here. Add a first moment, or log a habit or activity on Today.'}</p>
         : <>
           {days.slice(0, limit).map((d, i, list) => <div key={d.date} className="day-group">
@@ -87,29 +87,43 @@ function DayBlock({ day: d, data, habits, now, open }: { day: Day; data: MomentD
   )
 }
 
-function Calendar({ month, setMonth, days, data, now, pick }: { month: string; setMonth: (m: string) => void; days: Day[]; data: MomentData; now: string; pick: (d: string) => void }) {
+function Calendar({ month, setMonth, days, data, habits, now, pick }: { month: string; setMonth: (m: string) => void; days: Day[]; data: MomentData; habits: Habit[]; now: string; pick: (d: string) => void }) {
   const byDate = new Map(days.map(d => [d.date, d]))
   const moments = days.flatMap(d => d.moments)
   const grid = monthGrid(month)
+  const own = grid.filter(d => d.slice(0, 7) === month)
+  const totals = logTotals(own.flatMap(d => byDate.get(d)?.logs ?? []), habits)
+  const count = moments.filter(m => own.some(d => covers(m, d))).length
+  const typeOf = (m: Moment) => data.types.find(t => t.id === m.type_id)
   return (
     <section className="calendar">
       <div className="head"><button aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
         <h2>{format(month + '-01', { month: 'long', year: 'numeric' })}</h2>
         <button aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}>›</button></div>
+      {(totals.length > 0 || count > 0) && <ul className="cal-totals" aria-label="This month in total">
+        {totals.map(({ habit: h, days: n, total }) => <li key={h.id} className={`c-${h.color}`}><span className="cal-mark" aria-hidden>{h.icon}</span>
+          <span>{h.name} <b>{n} {n === 1 ? 'day' : 'days'}</b>{total > 0 && `, ${num(total)} ${h.unit}`}</span></li>)}
+        {count > 0 && <li><b>{count} {count === 1 ? 'moment' : 'moments'}</b></li>}</ul>}
       <div className="month-grid">
         {grid.slice(0, 7).map(d => <span key={d} className="weekday">{format(d, { weekday: 'short' })}</span>)}
         {grid.map(d => {
           if (d.slice(0, 7) !== month) return <span key={d} />
-          const here = moments.filter(m => covers(m, d)), e = byDate.get(d)?.entry
+          const day = byDate.get(d), e = day?.entry, here = moments.filter(m => covers(m, d))
           const pictured = here.map(m => coverOf(m, data.photos.get(m.id) ?? [])).find(Boolean)
-          const icons = here.map(m => data.types.find(t => t.id === m.type_id)?.icon ?? '✨')
-          const active = here.length || e || byDate.get(d)?.logs.length
+          const done = logTotals(day?.logs ?? [], habits).map(t => t.habit)
+          const mood = e?.mood ? moods[e.mood - 1] : null
+          const active = here.length || e || done.length || day?.decisions.length
+          const label = [friendly(d, now), ...here.map(m => m.title), mood?.[1], e?.best, ...done.map(h => h.name), ...(day?.decisions ?? []).map(x => `Decided: ${x.title}`)]
           return (
             <button key={d} disabled={d > now && !here.length} className={`date${pictured ? ' pictured' : ''}${active ? ' active' : ''}${d === now ? ' now' : ''}`}
-              aria-label={[friendly(d, now), ...here.map(m => m.title)].join(', ')} onClick={() => pick(d)}>
+              aria-label={label.filter(Boolean).join(', ')} onClick={() => pick(d)}>
+              <span className="cal-top"><b>{format(d, { day: 'numeric' })}</b><span className="cal-faces">{mood?.[0]}<i>{e?.vibes.slice(0, 3).join('')}</i></span></span>
               {pictured && <Picture id={pictured.id} />}
-              <b>{format(d, { day: 'numeric' })}</b>
-              <span className="tiny">{icons.slice(0, 2).join('')}{e?.mood && !icons.length ? moods[e.mood - 1][0] : ''}</span>
+              {here.length > 0 && <span className="cal-moments">{here.slice(0, 3).map(m => <span key={m.id} className={`c-${typeOf(m)?.color ?? 'teal'}`}>{typeOf(m)?.icon ?? '✨'}<i> {m.title}</i></span>)}
+                {here.length > 3 && <small>+{here.length - 3}</small>}</span>}
+              {e?.best && <span className="cal-text">{e.best}</span>}
+              {day?.decisions.map(x => <span key={x.id} className="cal-text">Decided: {x.title}</span>)}
+              {done.length > 0 && <span className="cal-marks">{done.map(h => <span key={h.id} title={h.name} className={`cal-mark c-${h.color}`}>{h.icon}</span>)}</span>}
             </button>)
         })}
       </div>
