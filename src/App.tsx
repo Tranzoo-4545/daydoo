@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { pendingCount } from './db'
+import { db, pendingCount } from './db'
 import { login, sync, useAutoSync, useSession } from './session'
 import { CatchUp } from './CatchUp'
+import { MomentLayer } from './Moment'
 import { Settings } from './Settings'
+import { Timeline } from './Timeline'
 import { Today } from './Today'
 import { ToastView, useHash } from './ui'
 
@@ -12,7 +14,7 @@ export function App() {
   const { user } = useSession()
   const page = useHash()
   if (!user) return <Login />
-  const tabs = [['', '☀️', 'Today'], ['catch-up', '🗓️', 'Catch up'], ['settings', '⚙️', 'Settings']]
+  const tabs = [['', '☀️', 'Today'], ['timeline', '📖', 'Timeline'], ['catch-up', '🗓️', 'Catch up'], ['settings', '⚙️', 'Settings']]
   return (
     <div className="app">
       <nav>
@@ -21,8 +23,9 @@ export function App() {
       </nav>
       <div className="content">
         <SyncNote />
-        {page === 'settings' ? <Settings /> : page === 'catch-up' ? <CatchUp /> : <Today />}
+        {page === 'settings' ? <Settings /> : page === 'timeline' ? <Timeline /> : page === 'catch-up' ? <CatchUp /> : <Today />}
       </div>
+      <MomentLayer />
       <ToastView />
     </div>
   )
@@ -31,7 +34,11 @@ export function App() {
 function SyncNote() {
   const { online, error } = useSession()
   const waiting = useLiveQuery(pendingCount) ?? 0
-  if (online && !error) return null
+  const uploading = useLiveQuery(async () => {
+    const ids = await db.photo_files.where('uploaded').equals(0).primaryKeys()
+    return (await db.photos.bulkGet(ids)).filter(p => p && !p.deleted).length
+  }) ?? 0
+  if (online && !error) return uploading ? <div className="sync-note" role="status">Uploading {uploading} photo{uploading > 1 ? 's' : ''}…</div> : null
   const saved = waiting ? `${waiting} change${waiting > 1 ? 's' : ''} saved on this device, waiting to sync` : ''
   return (
     <div className="sync-note" role="status">

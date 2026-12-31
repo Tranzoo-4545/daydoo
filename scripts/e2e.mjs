@@ -1,13 +1,14 @@
-// Drives the built app in Chrome against a stand-in server. Run both parts, side by side if you like:
-// npm run build && node scripts/e2e.mjs main <screenshot folder> ; node scripts/e2e.mjs return <screenshot folder>
+// Drives the built app in Chrome against a stand-in server. Parts can run side by side:
+// npm run build, then node scripts/e2e.mjs <main|return|moments> <screenshot folder>
 import { chromium, firefox } from 'playwright-core'
 import { preview } from 'vite'
+import sharp from 'sharp'
 import assert from 'node:assert/strict'
 const part = process.argv[2], out = process.argv[3]
-const port = part === 'main' ? 4179 : process.env.FIREFOX ? 4181 : 4180
+const port = 4180 + ['main', 'return', 'moments'].indexOf(part) * 2 + (process.env.FIREFOX ? 1 : 0)
 const server = await preview({ preview: { port, strictPort: true } })
 const url = `http://localhost:${port}/daydoo/`
-const store = {}
+const store = {}, files = new Map()
 let clock = Date.now()
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
@@ -22,6 +23,17 @@ async function mock(ctx) {
     if (u.pathname.includes('/auth/')) {
       if (u.pathname.endsWith('/token')) return q.postDataJSON().password === 'right' ? json(200, session) : json(400, { code: 'invalid_credentials', msg: 'Invalid login credentials' })
       return json(200, {})
+    }
+    if (u.pathname.includes('/storage/')) {
+      const path = u.pathname.split('/photos/')[1]
+      if (u.pathname.includes('/object/sign/')) {
+        if (q.method() === 'POST') return json(200, q.postDataJSON().paths.map(p => ({ path: p, error: files.has(p) ? null : 'missing', signedURL: files.has(p) ? '/object/sign/photos/' + p + '?token=x' : null })))
+        return r.fulfill({ status: 200, headers: cors, contentType: 'image/jpeg', body: files.get(path) })
+      }
+      if (q.method() === 'DELETE') return json(200, [])
+      const body = q.postDataBuffer(), start = body.indexOf(Buffer.from([0xff, 0xd8])), end = body.lastIndexOf(Buffer.from([0xff, 0xd9]))
+      files.set(path, body.subarray(start, end + 2))
+      return json(200, { Key: path, Id: path })
     }
     const t = (store[u.pathname.split('/').pop()] ??= new Map())
     if (q.method() === 'POST') { for (const x of q.postDataJSON()) t.set(x.id, { ...t.get(x.id), ...x, updated_at: new Date(clock++).toISOString() }); return json(201, null) }
@@ -91,6 +103,54 @@ try {
   const desk = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' })
   const d = await desk.newPage(); watch(d); await d.goto(url); await signIn(d, 'right'); await d.getByText('✓ 40 min').waitFor()
   await d.waitForFunction(() => [...document.querySelectorAll('input')].some(i => i.value === 'První sníh')); await d.waitForTimeout(400); await shot(d, '9-desktop')
+  } else if (part === 'moments') {
+  const pic = async (name, w, h, a, b) => ({ name, mimeType: 'image/jpeg', buffer: await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="70%" cy="35%" r="15%" fill="#fff8"/></svg>`)).jpeg().toBuffer() })
+  const pics = [await pic('a.jpg', 4000, 3000, '#2a7f4f', '#bfe36b'), await pic('b.jpg', 1500, 3000, '#3b4cc0', '#f2a65a'), await pic('c.jpg', 800, 600, '#802040', '#ffc83d')]
+  const desk = await open({ viewport: { width: 1280, height: 900 } }), d = await desk.newPage(); watch(d)
+  d.on('dialog', x => x.accept())
+  await d.goto(url); await signIn(d, 'right'); await d.getByRole('button', { name: /^Exercise/ }).click()
+  await d.getByRole('button', { name: 'Great' }).click(); await d.getByLabel('Best thing today').fill('Ráno jsem běhal')
+  await d.getByRole('button', { name: 'Add moment' }).click()
+  await d.getByLabel('What happened?').fill('Sparta – Slavia 2:1'); await d.getByRole('button', { name: '⚽ Football match' }).click()
+  await d.getByLabel('Add photos').setInputFiles(pics)
+  await d.getByRole('button', { name: 'Remove photo' }).nth(2).waitFor()
+  await d.getByLabel('Short note').fill('Gól v poslední minutě')
+  await d.getByText('More details').click(); await d.getByLabel('Place').fill('Letná')
+  await d.getByLabel('People').fill('Pepa'); await d.getByLabel('People').press('Enter'); await d.getByLabel('Tags').fill('derby,')
+  await d.getByRole('button', { name: '4 out of 5' }).click(); await d.waitForTimeout(200); await shot(d, 'm1-form-' + port)
+  await d.getByRole('button', { name: 'Save moment' }).click(); await d.getByText('2:1 saved').waitFor()
+  await d.waitForTimeout(1800)
+  assert.equal(files.size, 6)
+  const meta = await Promise.all([...files].filter(([k]) => !k.includes('thumb')).map(async ([, v]) => ({ ...(await sharp(v).metadata()), bytes: v.length })))
+  assert.deepEqual(meta.map(m => `${m.width}x${m.height}`).sort(), ['1600x1200', '800x1600', '800x600']); assert.ok(meta.every(m => m.bytes < 330000))
+  // timeline: search without diacritics, filters, calendar
+  await d.getByRole('link', { name: 'Timeline' }).click(); const card = d.getByRole('button', { name: /Sparta/ }); await card.waitFor(); await d.waitForTimeout(400)
+  await noOverflow(d); await shot(d, 'm2-timeline-' + port)
+  await d.getByLabel('Search').fill('behal'); await d.getByText('Ráno jsem běhal').waitFor(); assert.equal(await card.count(), 0)
+  await d.getByLabel('Search').fill('letna gol'); await card.waitFor(); await d.getByRole('button', { name: 'Clear' }).click()
+  await d.getByLabel('Any tag').selectOption('derby'); await card.waitFor(); assert.equal(await d.getByText('Ráno jsem běhal').count(), 0)
+  await d.getByRole('button', { name: 'Clear' }).click(); await card.click(); await d.getByLabel('Next photo').click(); await d.getByAltText('Photo 2 of 3').waitFor(); await d.waitForTimeout(200); await shot(d, 'm3-view-' + port)
+  // edit: remove a photo, change the cover
+  await d.getByRole('button', { name: 'Edit', exact: true }).click(); await d.getByRole('button', { name: 'Remove photo' }).nth(0).click(); await d.getByRole('button', { name: 'Make this the cover' }).nth(1).click()
+  await d.getByRole('button', { name: 'Save moment' }).click(); await d.getByAltText(/of 2/).waitFor()
+  await d.getByRole('button', { name: 'Close' }).click(); await d.getByRole('button', { name: 'Calendar' }).click(); await d.waitForTimeout(300); await shot(d, 'm4-calendar-' + port)
+  // a day window, and deleting with undo while that window is open
+  await d.getByRole('button', { name: /^Today, Sparta/ }).click(); await d.getByLabel('Best thing today').waitFor(); await d.getByRole('dialog').getByRole('button', { name: /Sparta/ }).click()
+  await d.getByRole('button', { name: 'Delete', exact: true }).click(); await d.getByRole('button', { name: 'Undo', exact: true }).click(); await d.getByRole('dialog').getByRole('button', { name: /Sparta/ }).waitFor()
+  await d.getByRole('button', { name: 'Close' }).click(); await d.waitForTimeout(1500)
+  assert.equal([...store.photos.values()].filter(x => !x.deleted).length, 2)
+  // a phone gets the photos through signed links; a moment added there offline uploads later
+  const ph = await open(process.env.FIREFOX ? { viewport: { width: 412, height: 860 } } : { viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), p = await ph.newPage(); watch(p)
+  await p.goto(url); await signIn(p, 'right'); await p.getByRole('link', { name: 'Timeline' }).click(); await p.locator('.moment img').waitFor(); await p.waitForTimeout(300)
+  await noOverflow(p); await shot(p, 'm5-phone-' + port)
+  await p.getByRole('button', { name: 'Calendar' }).click(); await noOverflow(p)
+  await ph.setOffline(true); await p.getByRole('button', { name: 'Add moment' }).click(); await p.getByLabel('What happened?').fill('Koncert'); await p.getByLabel('Add photos').setInputFiles([pics[1]])
+  await p.getByRole('button', { name: 'Remove photo' }).waitFor(); await shot(p, 'm6-phone-form-' + port); await p.getByRole('button', { name: 'Save moment' }).click(); await p.getByText('2 changes saved on this device').waitFor()
+  const before = files.size; await ph.setOffline(false); await p.getByText('You are offline').waitFor({ state: 'detached' }); await p.waitForTimeout(1500)
+  assert.equal(files.size, before + 2); assert.equal(store.moments.size, 2)
+  // settings
+  await d.getByRole('link', { name: 'Settings' }).click(); await d.getByRole('button', { name: 'derby' }).click(); await d.getByLabel('Name', { exact: true }).fill('Derby 2026'); await d.getByRole('button', { name: 'Save', exact: true }).click(); await d.getByRole('button', { name: 'Derby 2026' }).waitFor()
+  await d.getByText('of 1024 MB used').waitFor(); await d.screenshot({ path: out + '/m7-settings-' + port + '.png', fullPage: true })
   } else {
   const desk = await open({ viewport: { width: 1280, height: 800 } }); const d = await desk.newPage(); watch(d)
   await d.goto(url); await signIn(d, 'right'); await d.getByRole('button', { name: /^Exercise/ }).click(); await d.getByRole('button', { name: 'Undo', exact: true }).waitFor(); await d.waitForTimeout(400); await shot(d, process.env.FIREFOX ? 'undo-firefox' : 'undo-chrome'); await d.getByRole('button', { name: 'Undo Exercise' }).click(); await d.getByText('Exercise removed').waitFor(); await d.getByText('1 of 3 this week').waitFor({ state: 'detached' }); await d.getByRole('button', { name: 'Undo', exact: true }).click(); await d.getByText('1 of 3 this week').waitFor(); await d.getByRole('button', { name: 'Add emojis' }).click(); await d.getByRole('button', { name: '🎉', exact: true }).click(); await d.getByLabel('Any other emoji').fill('🦔'); await d.getByRole('button', { name: 'Remove 🦔' }).waitFor(); await shot(d, process.env.FIREFOX ? 'vibes-firefox' : 'vibes-chrome'); await d.getByRole('button', { name: 'Done' }).click(); await d.getByLabel('Best thing today').fill('x'); await d.waitForTimeout(1200)

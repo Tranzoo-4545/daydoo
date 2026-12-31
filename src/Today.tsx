@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, getMeta, saveDay, setMeta } from './db'
+import { db, getMeta, setMeta } from './db'
 import { addDays, format, monthStart } from './dates'
 import { gapKey, isVisible, num, summary } from './logic'
-import type { DayEntry, Habit, HabitLog } from './types'
-import { VibePicker } from './Vibes'
+import type { Habit, HabitLog } from './types'
+import { DayCard } from './DayCard'
+import { MemoryCard, newMoment } from './Moment'
 import { HabitSheet } from './HabitSheet'
 import { logHabit, oneTap, removeLog, useHabits, useLogs, useToday } from './ui'
 
@@ -17,13 +18,15 @@ export function Today() {
   const shown = habits.filter(h => isVisible(h, now))
   return (
     <main className="today">
-      <h1>{format(now, { weekday: 'long' })}<small>{format(now, { day: 'numeric', month: 'long' })}</small></h1>
+      <div className="head"><h1>{format(now, { weekday: 'long' })}<small>{format(now, { day: 'numeric', month: 'long' })}</small></h1>
+        <button className="primary" onClick={() => newMoment()}>Add moment</button></div>
       <CatchUpOffer now={now} />
       <section className="tiles" aria-label="Habits">
         {shown.map(h => <Tile key={h.id} habit={h} logs={logs} now={now} open={adding => setSheet({ habit: h, adding })} />)}
         {!shown.length && <p className="empty">No habits here right now. <a href="#/settings">Add one in Settings</a></p>}
       </section>
       <DayCard key={now} date={now} />
+      <MemoryCard />
       {sheet && <HabitSheet habit={sheet.habit} date={now} adding={sheet.adding} onClose={() => setSheet(null)} />}
     </main>
   )
@@ -62,7 +65,7 @@ function Tile({ habit, logs, now, open }: { habit: Habit; logs: HabitLog[]; now:
 
 function CatchUpOffer({ now }: { now: string }) {
   const key = useLiveQuery(async () => {
-    const k = gapKey(await db.habit_logs.toArray(), await db.day_entries.toArray(), now)
+    const k = gapKey([...await db.habit_logs.toArray(), ...await db.day_entries.toArray(), ...await db.moments.toArray()], now)
     return k && k !== (await getMeta('gap-dismissed')) ? k : null
   }, [now])
   if (!key) return null
@@ -73,42 +76,4 @@ function CatchUpOffer({ now }: { now: string }) {
       <div><a className="button primary" href="#/catch-up" onClick={dismiss}>Catch up</a><button className="quiet" onClick={dismiss}>No thanks</button></div>
     </aside>
   )
-}
-
-const moods = [['😞', 'Rough'], ['😕', 'Meh'], ['😐', 'Okay'], ['🙂', 'Good'], ['😄', 'Great']]
-
-function DayCard({ date }: { date: string }) {
-  const entry = useLiveQuery(async () => (await db.day_entries.get(date)) ?? null, [date])
-  if (entry === undefined) return null
-  return (
-    <section className="day">
-      <Text label="Best thing today" name="best" date={date} entry={entry} />
-      <fieldset className="moods"><legend>Mood</legend>
-        {moods.map(([face, name], i) => (
-          <button key={name} aria-label={name} title={name} aria-pressed={entry?.mood === i + 1}
-            onClick={() => saveDay(date, { mood: entry?.mood === i + 1 ? null : i + 1 })}>{face}</button>
-        ))}
-      </fieldset>
-      <VibePicker value={entry?.vibes ?? []} onChange={vibes => saveDay(date, { vibes })} />
-      <details>
-        <summary>{entry?.journal ? 'Your journal for today' : 'Write more'}</summary>
-        <Text label="Journal" name="journal" date={date} entry={entry} long />
-      </details>
-    </section>
-  )
-}
-
-function Text({ label, name, date, entry, long }: { label: string; name: 'best' | 'journal'; date: string; entry: DayEntry | null; long?: boolean }) {
-  const stored = entry?.[name] ?? ''
-  const [value, setValue] = useState(stored)
-  const focused = useRef(false)
-  // Take over text typed on another device, but never while you are typing here.
-  useEffect(() => { if (!focused.current) setValue(stored) }, [stored])
-  const props = {
-    value,
-    onFocus: () => { focused.current = true },
-    onBlur: () => { focused.current = false },
-    onChange: (e: { target: { value: string } }) => { setValue(e.target.value); saveDay(date, { [name]: e.target.value }) },
-  }
-  return <label className="field">{label}{long ? <textarea rows={7} {...props} /> : <input {...props} />}</label>
 }

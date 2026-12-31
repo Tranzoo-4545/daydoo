@@ -23,16 +23,25 @@ export const useHabits = () =>
 export const useLogs = (from: string) =>
   useLiveQuery(async () => (await db.habit_logs.where('date').aboveOrEqual(from).toArray()).filter(l => !l.deleted), [from])
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, children, wide, mayClose = () => true }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; mayClose?: () => boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal() }, [])
+  const [level, setLevel] = useState(-1)
+  useEffect(() => {
+    ref.current!.showModal()
+    setLevel(++depth)
+    subs.forEach(f => f())
+    return () => { depth--; subs.forEach(f => f()) }
+  }, [])
+  const close = () => { if (mayClose()) ref.current!.close() }
   return (
-    <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose}
-      onClick={e => { if (e.target === ref.current) ref.current.close() }}>
+    <dialog ref={ref} className={wide ? 'sheet wide-sheet' : 'sheet'} aria-label={title} onClose={e => { if (e.target === ref.current) onClose() }}
+      onCancel={e => { if (e.target === ref.current) { e.preventDefault(); close() } }}
+      onMouseDown={e => { if (e.target === ref.current) close() }}>
       <div className="sheet-body">
-        <header><h2>{title}</h2><button className="quiet" onClick={() => ref.current!.close()}>Close</button></header>
+        <header><h2>{title}</h2><button className="quiet" onClick={close}>Close</button></header>
         {children}
       </div>
+      <ToastView level={level} />
     </dialog>
   )
 }
@@ -47,8 +56,14 @@ export function say(text: string, undo?: () => void) {
   setToast({ text, undo, key: Date.now() })
   hide = setTimeout(() => setToast(null), 6000)
 }
-export function ToastView() {
+// An open window blocks everything behind it, so the topmost one shows the message.
+let depth = 0
+export function ToastView({ level = 0 }: { level?: number }) {
+  const top = useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => depth)
   const t = useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => toast)
+  // A window opened later does not take over an older message, which could cover its buttons.
+  const [opened] = useState(() => (level ? Date.now() : 0))
+  if (top !== level || (t && t.key < opened)) return null
   return (
     <div className="toast-area" role="status">
       {t && <div className="toast" key={t.key}><span>{t.text}</span>

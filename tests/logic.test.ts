@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { addDays, lastDays, today, weekStart } from '../src/dates'
-import { blankHabit, emojisIn, gapKey, inSeason, parseAmount, summary } from '../src/logic'
-import type { Habit, HabitLog } from '../src/types'
+import { blankHabit, emojisIn, gapKey, inSeason, monthGrid, noFilter, onThisDay, parseAmount, shiftMonth, summary, timeline } from '../src/logic'
+import type { DayEntry, Habit, HabitLog, Moment, Photo } from '../src/types'
 
 const base = { deleted: false, dirty: 0 as const, rev: 0 }
 const habit = (p: Partial<Habit> = {}): Habit => ({ ...base, id: 'h', ...blankHabit, ...p })
@@ -26,10 +26,10 @@ test('season', () => {
   expect(inSeason({ season: [5, 6] }, '2026-12-31')).toBe(false)
 })
 test('catch up is offered after two empty days, not one', () => {
-  expect(gapKey([log('2026-12-29')], [], '2026-12-31')).toBe(null)
-  expect(gapKey([log('2026-12-28')], [], '2026-12-31')).toBe('2026-12-28')
-  expect(gapKey([log('2026-12-28'), log('2026-12-31')], [], '2026-12-31')).toBe('2026-12-28')
-  expect(gapKey([], [], '2026-12-31')).toBe(null)
+  expect(gapKey([log('2026-12-29')], '2026-12-31')).toBe(null)
+  expect(gapKey([log('2026-12-28')], '2026-12-31')).toBe('2026-12-28')
+  expect(gapKey([log('2026-12-28'), log('2026-12-31')], '2026-12-31')).toBe('2026-12-28')
+  expect(gapKey([], '2026-12-31')).toBe(null)
 })
 test('combined emojis stay whole and letters are ignored', () => {
   expect(emojisIn('ab 👨‍👩‍👧🇨🇿❤️ 7 1️⃣')).toEqual(['👨‍👩‍👧', '🇨🇿', '❤️', '1️⃣'])
@@ -39,4 +39,33 @@ test('Czech decimal comma', () => {
   expect(parseAmount('2,5')).toBe(2.5)
   expect(parseAmount('')).toBe(null)
   expect(parseAmount('abc')).toBe(null)
+})
+
+const moment = (p: Partial<Moment>): Moment => ({ ...base, id: 'm' + Math.random(), title: 'X', date: '2026-01-01', end_date: null, type_id: null, place: '', people: [], tags: [], rating: null, note: '', journal: '', cover_photo_id: null, ...p })
+const entry = (date: string, p: Partial<DayEntry> = {}): DayEntry => ({ ...base, id: date, date, best: '', mood: null, vibes: [], journal: '', ...p })
+
+test('timeline search ignores diacritics and case, and filters narrow it', () => {
+  const all = {
+    moments: [moment({ title: 'Žižkov', tags: ['derby'], date: '2026-05-01' }), moment({ title: 'Trip', date: '2025-12-30', end_date: '2026-01-02' }), moment({ title: 'Gone', deleted: true })],
+    entries: [entry('2026-05-01', { best: 'Ráno jsem běhal' }), entry('2026-05-02')], logs: [log('2026-05-03')], types: [], habits: [habit({ name: 'Běh' })],
+  }
+  const dates = (f: object) => timeline(all, { ...noFilter, ...f }).map(d => d.date)
+  expect(dates({})).toEqual(['2026-05-03', '2026-05-01', '2025-12-30'])
+  expect(dates({ text: 'BEHAL rano' })).toEqual(['2026-05-01'])
+  expect(dates({ text: 'zizkov' })).toEqual(['2026-05-01'])
+  expect(timeline(all, { ...noFilter, tag: 'derby' }).map(d => [d.logs.length, d.entry])).toEqual([[0, undefined]])
+  expect(dates({ year: '2025' })).toEqual(['2025-12-30'])
+  expect(dates({ year: '2026' })).toContain('2025-12-30')
+})
+test('calendar months', () => {
+  const g = monthGrid('2026-12')
+  expect([g[0], g.at(-1), g.length]).toEqual(['2026-11-30', '2027-01-03', 35])
+  expect(monthGrid('2027-02')).toHaveLength(28)
+  expect([shiftMonth('2026-12', 1), shiftMonth('2026-01', -1)]).toEqual(['2027-01', '2025-12'])
+})
+test('on this day prefers a full year, and never shows today', () => {
+  const a = moment({ title: 'month', date: '2026-11-30' }), b = moment({ title: 'year', date: '2024-12-30' })
+  expect(onThisDay([a, b, moment({ date: '2026-12-30' })], [], [], '2026-12-30')).toMatchObject({ ago: '2 years ago', moment: { title: 'year' } })
+  expect(onThisDay([a], [entry('2026-10-30', { best: 'x' })], [{ moment_id: 'z' } as Photo], '2026-12-30')).toMatchObject({ ago: '1 month ago' })
+  expect(onThisDay([], [entry('2026-10-30')], [], '2026-12-30')).toBe(null)
 })

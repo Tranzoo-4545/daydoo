@@ -1,11 +1,15 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
-import type { DayEntry, Fields, Habit, HabitLog, Row, Setting } from './types'
+import type { DayEntry, Fields, Habit, HabitLog, Moment, MomentType, Photo, PhotoFile, Row, Setting } from './types'
 
 export const db = new Dexie('daydoo') as Dexie & {
   habits: EntityTable<Habit, 'id'>
   habit_logs: EntityTable<HabitLog, 'id'>
   day_entries: EntityTable<DayEntry, 'id'>
   app_settings: EntityTable<Setting, 'id'>
+  moment_types: EntityTable<MomentType, 'id'>
+  moments: EntityTable<Moment, 'id'>
+  photos: EntityTable<Photo, 'id'>
+  photo_files: EntityTable<PhotoFile, 'id'>
   meta: Table<{ key: string; value: string }, string>
 }
 db.version(1).stores({
@@ -13,9 +17,12 @@ db.version(1).stores({
 })
 db.version(2).stores({ app_settings: 'id, dirty' }).upgrade(tx =>
   tx.table('day_entries').toCollection().modify((e: DayEntry) => { e.vibes ??= [] }))
+db.version(3).stores({
+  moment_types: 'id, dirty', moments: 'id, dirty, date', photos: 'id, dirty, moment_id', photo_files: 'id, uploaded',
+})
 
-// Habits come first: logs refer to them.
-export const syncTables = ['habits', 'habit_logs', 'day_entries', 'app_settings'] as const
+// The order matters: logs refer to habits, moments to types, photos to moments.
+export const syncTables = ['habits', 'habit_logs', 'day_entries', 'app_settings', 'moment_types', 'moments', 'photos'] as const
 export type SyncTable = (typeof syncTables)[number]
 
 let onWrite = () => {}
@@ -48,6 +55,45 @@ export const saveDay = (date: string, p: Partial<Fields<DayEntry>>) =>
   save('day_entries', date, { date, best: '', mood: null, vibes: [], journal: '' }, p)
 export const saveSetting = (id: string, value: unknown) => save('app_settings', id, {}, { value })
 
+export async function saveType(t: Partial<MomentType>, id: string = crypto.randomUUID()) { await save('moment_types', id, {}, t); return id }
+export const updateMoment = (id: string, p: Partial<Moment>) => save('moments', id, {}, p)
+export const updatePhoto = (id: string, p: Partial<Photo>) => save('photos', id, {}, p)
+
+export interface FormPhoto { id: string; width: number; height: number; size: number; full?: Blob; thumb?: Blob }
+/** Saves a moment together with its photos. New photos carry their files; the rest are already stored. */
+export async function saveMoment(id: string | null, m: Fields<Moment>, photos: FormPhoto[]) {
+  const key = id ?? crypto.randomUUID()
+  await db.transaction('rw', db.moments, db.photos, db.photo_files, async () => {
+    await save('moments', key, {}, m)
+    for (const [i, p] of photos.entries()) {
+      if (p.full) {
+        await db.photo_files.put({ id: p.id, uploaded: 0, full: p.full, thumb: p.thumb })
+        await save('photos', p.id, {}, { moment_id: key, sort_order: i, width: p.width, height: p.height, size: p.size, purged: false })
+      } else if ((await db.photos.get(p.id))?.sort_order !== i) await updatePhoto(p.id, { sort_order: i })
+    }
+    const keep = new Set(photos.map(p => p.id))
+    for (const p of await db.photos.where('moment_id').equals(key).toArray())
+      if (!p.deleted && !keep.has(p.id)) await updatePhoto(p.id, { deleted: true })
+  })
+  return key
+}
+/** Returns a function that brings the moment and its photos back. */
+export async function deleteMoment(id: string) {
+  const photos = (await db.photos.where('moment_id').equals(id).toArray()).filter(p => !p.deleted)
+  const mark = async (deleted: boolean) => {
+    await updateMoment(id, { deleted })
+    for (const p of photos) await updatePhoto(p.id, { deleted })
+  }
+  await mark(true)
+  return () => mark(false)
+}
+/** Renames a tag or person everywhere, or removes it when there is no new name. */
+export async function renameLabel(kind: 'tags' | 'people', from: string, to: string | null) {
+  for (const m of await db.moments.toArray())
+    if (!m.deleted && m[kind].includes(from))
+      await updateMoment(m.id, { [kind]: [...new Set(m[kind].flatMap(x => (x === from ? (to ? [to] : []) : [x])))] })
+}
+
 export const getMeta = async (k: string) => (await db.meta.get(k))?.value
 export const setMeta = (key: string, value: string) => db.meta.put({ key, value })
 export async function pendingCount() {
@@ -55,4 +101,4 @@ export async function pendingCount() {
   for (const t of syncTables) n += await db.table(t).where('dirty').equals(1).count()
   return n
 }
-export async function wipe() { for (const t of [...syncTables, 'meta']) await db.table(t).clear() }
+export async function wipe() { for (const t of [...syncTables, 'photo_files', 'meta']) await db.table(t).clear() }

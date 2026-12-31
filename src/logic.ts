@@ -1,5 +1,5 @@
-import type { DayEntry, Fields, Habit, HabitLog } from './types'
-import { daysBetween, lastDays, monthOf, monthStart, weekStart } from './dates'
+import type { DayEntry, Fields, Habit, HabitLog, Moment, MomentType, Photo } from './types'
+import { addDays, daysBetween, lastDays, monthOf, monthStart, weekStart } from './dates'
 
 export const inSeason = (h: Pick<Habit, 'season'>, date: string) =>
   h.season.length === 0 || h.season.includes(monthOf(date))
@@ -28,8 +28,8 @@ export function summary(h: Habit, logs: HabitLog[], now: string): string {
 export const num = (n: number) => String(Math.round(n * 100) / 100)
 
 /** After 2 or more empty days, returns a key identifying that gap, so it is offered only once. */
-export function gapKey(logs: HabitLog[], entries: DayEntry[], now: string): string | null {
-  const before = [...logs, ...entries].filter(r => !r.deleted && r.date < now).map(r => r.date).sort()
+export function gapKey(rows: { deleted: boolean; date: string }[], now: string): string | null {
+  const before = rows.filter(r => !r.deleted && r.date < now).map(r => r.date).sort()
   const last = before.at(-1)
   return last && daysBetween(last, now) - 1 >= 2 ? last : null
 }
@@ -55,3 +55,75 @@ export const starters: (Fields<Habit> & { id: string })[] = [
   { ...blankHabit, id: 'starter-walk', name: 'Walk', icon: '🚶', color: 'green', sort_order: 1, season: [5, 6, 7, 8, 9] },
   { ...blankHabit, id: 'starter-meditation', name: 'Meditation', icon: '🧘', color: 'violet', sort_order: 2 },
 ]
+
+export const starterTypes: (Fields<MomentType> & { id: string })[] = ([
+  ['football', 'Football match', '⚽', 'green'], ['concert', 'Concert', '🎶', 'violet'], ['trip', 'Trip', '🧳', 'blue'],
+  ['food', 'Food and drink', '🍽️', 'orange'], ['friends', 'Friends and family', '💛', 'pink'], ['other', 'Other', '✨', 'teal'],
+] as const).map(([id, name, icon, color], sort_order) => ({ id: 'starter-' + id, name, icon, color, sort_order }))
+
+/** Lower case without diacritics, so "behal" finds "běhal". */
+export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+export interface Filter { text: string; type: string; tag: string; person: string; year: string }
+export const noFilter: Filter = { text: '', type: '', tag: '', person: '', year: '' }
+export interface Day { date: string; moments: Moment[]; entry?: DayEntry; logs: HabitLog[] }
+
+/** Everything worth showing, grouped by day, newest first. Type, tag and person apply to moments only. */
+export function timeline(
+  all: { moments: Moment[]; entries: DayEntry[]; logs: HabitLog[]; types: MomentType[]; habits: Habit[] }, f: Filter,
+): Day[] {
+  const words = fold(f.text).split(/\s+/).filter(Boolean)
+  const hit = (...parts: string[]) => { const s = fold(parts.join(' ')); return words.every(w => s.includes(w)) }
+  const inYear = (d: string) => !f.year || d.startsWith(f.year)
+  const typeName = new Map(all.types.map(t => [t.id, t.name])), habitName = new Map(all.habits.map(h => [h.id, h.name]))
+  const days = new Map<string, Day>()
+  const day = (date: string) => {
+    let d = days.get(date)
+    if (!d) days.set(date, (d = { date, moments: [], logs: [] }))
+    return d
+  }
+  for (const m of all.moments) {
+    if (m.deleted || !(inYear(m.date) || (m.end_date && inYear(m.end_date)))) continue
+    if ((f.type && m.type_id !== f.type) || (f.tag && !m.tags.includes(f.tag)) || (f.person && !m.people.includes(f.person))) continue
+    if (hit(m.title, m.note, m.journal, m.place, ...m.people, ...m.tags, typeName.get(m.type_id ?? '') ?? '')) day(m.date).moments.push(m)
+  }
+  if (!f.type && !f.tag && !f.person) {
+    for (const e of all.entries)
+      if (!e.deleted && inYear(e.date) && (e.best || e.journal || e.mood || e.vibes.length) && hit(e.best, e.journal, ...e.vibes)) day(e.date).entry = e
+    for (const l of all.logs)
+      if (!l.deleted && inYear(l.date) && habitName.has(l.habit_id) && hit(habitName.get(l.habit_id)!, l.note)) day(l.date).logs.push(l)
+  }
+  return [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1))
+}
+
+export const covers = (m: Moment, date: string) => m.date <= date && date <= (m.end_date ?? m.date)
+
+/** Whole weeks, Monday to Sunday, covering a month given as 'YYYY-MM'. */
+export function monthGrid(month: string): string[] {
+  const first = weekStart(month + '-01')
+  const out: string[] = []
+  for (let d = first; d.slice(0, 7) <= month || out.length % 7; d = addDays(d, 1)) out.push(d)
+  return out
+}
+export const shiftMonth = (month: string, by: number) => {
+  const n = Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1 + by
+  return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`
+}
+
+export type Memory = { ago: string; date: string; moment?: Moment; entry?: DayEntry }
+/** One memory from the same day number: full years first, then moments with photos, then the most recent. */
+export function onThisDay(moments: Moment[], entries: DayEntry[], photos: Photo[], now: string): Memory | null {
+  const pictured = new Set(photos.filter(p => !p.deleted).map(p => p.moment_id))
+  const old = (r: { deleted: boolean; date: string }) => !r.deleted && r.date < now && r.date.slice(8) === now.slice(8)
+  const score = (m: Memory) => (m.date.slice(5) === now.slice(5) ? 4 : 0) + (m.moment ? (pictured.has(m.moment.id) ? 2 : 1) : 0)
+  const all: Memory[] = [
+    ...moments.filter(old).map(moment => ({ ago: '', date: moment.date, moment })),
+    ...entries.filter(e => old(e) && e.best).map(entry => ({ ago: '', date: entry.date, entry })),
+  ].sort((a, b) => score(b) - score(a) || (a.date < b.date ? 1 : -1))
+  if (!all.length) return null
+  const months = (Number(now.slice(0, 4)) - Number(all[0].date.slice(0, 4))) * 12 + Number(now.slice(5, 7)) - Number(all[0].date.slice(5, 7))
+  const n = months % 12 ? months : months / 12, unit = months % 12 ? 'month' : 'year'
+  return { ...all[0], ago: `${n} ${unit}${n > 1 ? 's' : ''} ago` }
+}
+
+export const coverOf = (m: Moment, photos: Photo[]) => photos.find(p => p.id === m.cover_photo_id) ?? photos[0]

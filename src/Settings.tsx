@@ -3,10 +3,11 @@ import { addHabit, deleteHabit, updateHabit } from './db'
 import { blankHabit, num, parseAmount } from './logic'
 import type { Fields, Habit } from './types'
 import { logout } from './session'
+import { Choice, ColorPicker, IconPicker } from './forms'
+import { LabelSettings, StorageSettings, TypeSettings } from './MomentSettings'
 import { VibeSettings } from './Vibes'
 import { say, Sheet, useHabits } from './ui'
 
-const colors = ['coral', 'orange', 'yellow', 'green', 'teal', 'blue', 'violet', 'pink']
 const icons = ['💪', '🏃', '🚶', '🚴', '🏊', '⚽', '🧘', '😴', '📖', '✍️', '🎸', '🎨', '🌱', '🍎', '💧', '☕', '🍺', '🧹', '📞', '⭐']
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -44,11 +45,14 @@ export function Settings() {
           <ul className="list">{archived.map(h => <li key={h.id} className={`c-${h.color}`}>
             <button className="item" onClick={() => setEditing(h)}><span className="dot">{h.icon}</span><span>{h.name}</span></button></li>)}</ul></details>}
       </section>
+      <TypeSettings />
+      <LabelSettings />
       <VibeSettings />
       <section>
         <h2>Appearance</h2>
         <Choice value={theme} onChange={pickTheme} options={[['auto', 'Same as device'], ['light', 'Light'], ['dark', 'Dark']]} />
       </section>
+      <StorageSettings />
       <section>
         <h2>Account</h2>
         <button onClick={logout}>Log out</button>
@@ -63,11 +67,6 @@ function describe(h: Habit) {
     : h.kind === 'amount' && h.target_type === 'amount' ? `${num(h.target_value)} ${h.unit} per ${h.target_period}`
     : `${num(h.target_value)}× per ${h.target_period}`
   return [target, h.season.length && h.season.map(m => months[m - 1]).join(', '), h.status === 'paused' && 'Paused'].filter(Boolean).join(' · ')
-}
-
-function Choice<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return <div className="choice">{options.map(([v, label]) =>
-    <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{label}</button>)}</div>
 }
 
 function HabitForm({ habit, order, onClose }: { habit: Habit | null; order: number; onClose: () => void }) {
@@ -96,11 +95,8 @@ function HabitForm({ habit, order, onClose }: { habit: Habit | null; order: numb
     <Sheet title={habit ? 'Edit habit' : 'New habit'} onClose={onClose}>
       <form onSubmit={e => { e.preventDefault(); if (ok) save() }}>
         <label className="field">Name<input value={f.name} onChange={e => up({ name: e.target.value })} /></label>
-        <div className="group"><span>Icon</span><div className="icons">
-          {icons.map(i => <button type="button" key={i} aria-pressed={f.icon === i} onClick={() => up({ icon: i })}>{i}</button>)}
-          <input aria-label="Any other emoji" value={f.icon} onChange={e => up({ icon: e.target.value })} /></div></div>
-        <div className="group"><span>Color</span><div className="colors">
-          {colors.map(c => <button type="button" key={c} className={`c-${c}`} aria-label={c} aria-pressed={f.color === c} onClick={() => up({ color: c })} />)}</div></div>
+        <IconPicker value={f.icon} options={icons} onChange={icon => up({ icon })} />
+        <ColorPicker value={f.color} onChange={color => up({ color })} />
         <div className="group"><span>What do you log?</span>
           <Choice value={f.kind} onChange={kind => up({ kind })} options={[['tick', 'Just done'], ['amount', 'An amount']]} /></div>
         {f.kind === 'amount' && <div className="pair">
