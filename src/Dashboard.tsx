@@ -9,6 +9,7 @@ import { amountText, Bar, newGoal, NextStep, useGoals, viewGoal } from './Goals'
 import { DayCard } from './DayCard'
 import { DecisionsDue } from './Decisions'
 import { MeasureBoxes, useMeasures } from './Measures'
+import { MusicCard } from './Music'
 import { CatchUpOffer } from './Today'
 import { HabitSheet } from './HabitSheet'
 import { MemoryCard, newMoment, Picture, useMoments, viewMoment } from './Moment'
@@ -17,6 +18,7 @@ import { logHabit, oneTap, removeLog, Sheet, useHabits, useLogs, useToday } from
 const cards: [string, string, () => ReactNode][] = [
   ['day', 'Your day', () => <YourDay />], ['week', 'This week', () => <Week />], ['goals', 'Goals', () => <GoalsCard />],
   ['measures', 'Measurements', () => <MeasuresCard />], ['numbers', 'In numbers', () => <Numbers />],
+  ['music', 'Music', () => <MusicCard />],
   ['decisions', 'Decisions', () => <DecisionsDue />], ['moments', 'Latest moments', () => <Latest />], ['memory', 'On this day', () => <MemoryCard />],
 ]
 type Layout = { order: string[]; hidden: string[] }

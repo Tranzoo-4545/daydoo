@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
+import type { MusicDay } from './lastfm'
 import type { DayEntry, Decision, Fields, Goal, Habit, HabitLog, Measure, MeasureLog, Moment, MomentType, Photo, PhotoFile, Row, Setting } from './types'
 
 export const db = new Dexie('daydoo') as Dexie & {
@@ -14,6 +15,7 @@ export const db = new Dexie('daydoo') as Dexie & {
   measure_logs: EntityTable<MeasureLog, 'id'>
   decisions: EntityTable<Decision, 'id'>
   photo_files: EntityTable<PhotoFile, 'id'>
+  music_days: EntityTable<MusicDay, 'date'>
   meta: Table<{ key: string; value: string }, string>
 }
 db.version(1).stores({
@@ -27,6 +29,7 @@ db.version(3).stores({
 db.version(4).stores({ goals: 'id, dirty' }).upgrade(tx =>
   tx.table('moments').toCollection().modify((m: Moment) => { m.goal_ids ??= [] }))
 db.version(5).stores({ measures: 'id, dirty', measure_logs: 'id, dirty, measure_id, date', decisions: 'id, dirty' })
+db.version(6).stores({ music_days: 'date' })
 
 // The order matters: logs refer to habits, moments to types, photos to moments, values to measures.
 export const syncTables = ['habits', 'habit_logs', 'day_entries', 'app_settings', 'moment_types', 'goals', 'moments', 'photos', 'measures', 'measure_logs', 'decisions'] as const
@@ -141,4 +144,4 @@ export async function pendingCount() {
   for (const t of syncTables) n += await db.table(t).where('dirty').equals(1).count()
   return n
 }
-export async function wipe() { for (const t of [...syncTables, 'photo_files', 'meta']) await db.table(t).clear() }
+export async function wipe() { for (const t of [...syncTables, 'photo_files', 'music_days', 'meta']) await db.table(t).clear() }

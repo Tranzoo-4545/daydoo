@@ -6,7 +6,7 @@ import { syncOnce } from '../src/sync'
 /** A small stand-in for the server. */
 function fakeServer() {
   const tables: Record<string, Map<string, any>> = {}
-  let clock = Date.parse('2026-12-31T10:00:00Z')
+  let clock = Date.now()
   const server = {
     tables, files: new Map<string, Blob>(), storageDown: false, down: false,
     storage: { from: () => ({

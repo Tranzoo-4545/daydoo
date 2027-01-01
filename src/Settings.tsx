@@ -5,6 +5,7 @@ import type { Fields, Habit } from './types'
 import { logout } from './session'
 import { BackupSettings } from './BackupSettings'
 import { MeasureSettings } from './Measures'
+import { MusicSettings } from './Music'
 import { Choice, ColorPicker, IconPicker } from './forms'
 import { LabelSettings, StorageSettings, TypeSettings } from './MomentSettings'
 import { VibeSettings } from './Vibes'
@@ -49,6 +50,7 @@ export function Settings() {
             <button className="item" onClick={() => setEditing(h)}><span className="dot">{h.icon}</span><span>{h.name}</span></button></li>)}</ul></details>}
       </section>
       <MeasureSettings />
+      <MusicSettings />
       <TypeSettings />
       <LabelSettings />
       <VibeSettings />

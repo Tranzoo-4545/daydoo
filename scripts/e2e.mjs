@@ -16,6 +16,13 @@ const exp = Math.floor(Date.now() / 1000) + 3600
 const user = { id: '00000000-0000-0000-0000-000000000001', aud: 'authenticated', email: 'a@b.c', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01' }
 const session = { access_token: `${b64({ alg: 'HS256' })}.${b64({ sub: user.id, exp })}.x`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user }
 async function mock(ctx) {
+  await ctx.route('https://ws.audioscrobbler.com/**', r => {
+    const q = new URL(r.request().url()).searchParams, json = b => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(b) })
+    if (q.get('api_key') !== 'good') return json({ error: 10, message: 'Invalid API key' })
+    const names = [['Radiohead', 'In Rainbows', 'Nude'], ['Björk', 'Homogenic', 'Jóga'], ['Radiohead', 'In Rainbows', 'Reckoner']], track = []
+    for (let t = Math.floor(Date.now() / 1000) - 60, i = 0; i < 300; i++, t -= 7200) if (t >= +(q.get('from') ?? 0) && t < +(q.get('to') ?? 9e9)) { const [a, b, n] = names[i % 3]; track.push({ artist: { '#text': a }, album: { '#text': b }, name: n, date: { uts: String(t) } }) }
+    return json({ recenttracks: { track, '@attr': { totalPages: '1' } } })
+  })
   await ctx.route('https://*.supabase.co/**', async r => {
     const q = r.request(), u = new URL(q.url())
     const json = (status, body) => r.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) })
@@ -186,6 +193,13 @@ try {
   dec.look_back_on = iso(0); dec.updated_at = at(); await d.reload(); await d.getByRole('link', { name: 'Dashboard' }).click(); await d.getByText('You chose: Repair').waitFor(); await button('New laptop?').click(); await d.getByLabel('How did it turn out?').fill('Dobře'); await button('Save').click(); await button('Close').click(); await d.getByRole('main').getByText('You chose: Repair').waitFor({ state: 'detached' })
   // a second measurement
   await d.getByRole('link', { name: 'Settings' }).click(); await button('Add measurement').click(); await d.getByLabel('Name', { exact: true }).fill('Sleep'); await d.getByLabel('Unit').fill('hours'); await button('Save measurement').click(); await d.getByRole('link', { name: 'Dashboard' }).click(); await d.getByLabel('Sleep (hours)').waitFor()
+  // music: a wrong key is explained, then the card, the calendar and the switch
+  assert.equal(await d.getByRole('heading', { name: 'Music' }).count(), 0); await d.getByRole('link', { name: 'Settings' }).click(); await d.getByLabel('Last.fm username').fill('me'); await d.getByLabel('API key').fill('bad'); await button('Connect').click(); await d.getByText('does not accept this API key').waitFor()
+  await d.getByLabel('API key').fill('good'); await button('Connect').click(); await d.getByText('Last.fm connected').waitFor(); await d.getByLabel('Show music in the calendar').waitFor(); await shot(d, 'x6-music-settings-' + port)
+  await d.getByRole('link', { name: 'Dashboard' }).click(); const mc = d.locator('.music'); await button('Previous week').click(); await mc.getByText('Last week').waitFor(); await mc.getByRole('progressbar', { name: 'Radiohead' }).waitFor(); assert.equal(await mc.getByRole('link', { name: 'Radiohead' }).first().getAttribute('href'), 'https://www.last.fm/music/Radiohead'); await mc.getByText('Powered by AudioScrobbler and Last.fm').waitFor(); await mc.getByText('The week before: 84.').waitFor(); await mc.scrollIntoViewIfNeeded(); await d.waitForTimeout(300); await shot(d, 'x7-music-' + port)
+  await d.getByRole('link', { name: 'Timeline', exact: true }).click(); await button('Calendar').click(); await d.locator('.cal-music').first().waitFor(); await d.waitForTimeout(300); await shot(d, 'x8-music-calendar-' + port)
+  await d.locator('.date.now').click(); await d.getByRole('dialog').getByText(/🎧/).waitFor(); await button('Close').click()
+  await d.getByRole('link', { name: 'Settings' }).click(); await d.getByLabel('Show music in the calendar').click(); await d.getByRole('link', { name: 'Timeline', exact: true }).click(); await button('Calendar').click(); await d.waitForTimeout(400); assert.equal(await d.locator('.cal-music').count(), 0); await d.waitForTimeout(1000); assert.equal(store.app_settings.get('lastfm').value.calendar, false)
   const ph = await open({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, colorScheme: 'dark' }), p = await ph.newPage(); watch(p); await p.goto(url); await signIn(p, 'right'); await p.getByLabel('Weight (kg)').waitFor(); await noOverflow(p)
   await p.goto(url + '#/measures'); await p.locator('.chart svg').first().waitFor(); await p.waitForTimeout(300); await noOverflow(p); await shot(p, 'x5-phone-' + port)
   } else if (part === 'moments') {

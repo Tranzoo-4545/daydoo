@@ -178,9 +178,10 @@ select { font: inherit; color: inherit; min-height: 44px; border-radius: 12px; b
 .cal-moments { display: flex; flex-wrap: wrap; gap: 2px; } .cal-marks { display: flex; flex-wrap: wrap; gap: 3px; margin-top: auto; }
 .cal-mark { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; font-size: .9rem; background: color-mix(in srgb, var(--c) var(--mix), var(--card)); border: 1.5px solid var(--c); }
 .cal-totals { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: .92rem; } .cal-totals li { display: flex; align-items: center; gap: 7px; }
+.cal-music { margin-top: auto; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; } .cal-music + .cal-marks { margin-top: 0; }
 /* Phone: a cell is too narrow for words, so habits become colored dots and the list above explains them. */
 @media (max-width: 859px) {
-  .date .cal-text, .date i { display: none; } .date .cal-top b { font-size: .85rem; } .cal-faces { font-size: .72rem; }
+  .date .cal-text, .date .cal-music, .date i { display: none; } .date .cal-top b { font-size: .85rem; } .cal-faces { font-size: .72rem; }
   .date .cal-mark { width: 9px; height: 9px; font-size: 0; border-radius: 50%; background: var(--c); }
   .date.pictured .cal-faces { display: none; } .date.pictured .cal-marks { align-self: flex-start; background: var(--card); border-radius: 8px; padding: 3px; }
 }
@@ -287,3 +288,7 @@ input[type=checkbox] { flex: none; width: 24px; height: 24px; min-height: 0; mar
 .plain { margin: 0; padding-left: 20px; font-weight: 400; } .thought { display: flex; align-items: start; justify-content: space-between; gap: 8px; border-left: 3px solid var(--line); padding-left: 12px; }
 .decided { display: grid; justify-content: start; justify-items: start; gap: 2px; text-align: left; padding: 10px 16px; border-radius: 14px; } .decided small { color: var(--soft); font-weight: 400; }
 @media (min-width: 860px) { .dashboard { grid-auto-flow: row dense; } .slot-day { grid-row: span 2; } }
+.week-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .week-nav button { font-size: 1.3rem; } .big { font-size: 1.35rem; }
+.top { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; } .top li { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; } .top .bar { grid-column: 1 / -1; } .top span:first-child { overflow-wrap: anywhere; font-weight: 600; }
+.music dl { margin: 0; display: grid; gap: 8px; } .music dt { color: var(--soft); font-size: .88rem; } .music dd { margin: 0; overflow-wrap: anywhere; } .music-form { display: grid; gap: 14px; width: 100%; max-width: 420px; }
+.music a:not(header a), .music-day a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 3px; } .credit, .credit a { color: var(--soft); } .music-day { display: grid; gap: 4px; }

@@ -8,6 +8,8 @@ import { viewDecision } from './Decisions'
 import { DayCard, moods } from './DayCard'
 import { Choice } from './forms'
 import { MomentCard, newMoment, Picture, useMoments, type MomentData } from './Moment'
+import { MusicCredit, MusicOfDay, useMusic } from './Music'
+import { musicSummary, songs } from './lastfm'
 import { Sheet, useToday } from './ui'
 
 export function Timeline() {
@@ -43,7 +45,7 @@ export function Timeline() {
         {view === 'list' && select('Any year', 'year', same(years))}
         {filtered && <button className="quiet" onClick={() => set(noFilter)}>Clear</button>}
       </div>
-      {view === 'calendar' ? <Calendar month={month} setMonth={setMonth} days={days} data={data} habits={rest.habits} now={now} pick={setDay} />
+      {view === 'calendar' ? <Calendar month={month} setMonth={setMonth} days={days} data={data} habits={rest.habits} now={now} filtered={filtered} pick={setDay} />
         : days.length === 0 ? <p className="empty">{filtered ? 'Nothing matches. Try fewer filters.' : 'Your days will collect here. Add a first moment, or log a habit or activity on Today.'}</p>
         : <>
           {days.slice(0, limit).map((d, i, list) => <div key={d.date} className="day-group">
@@ -87,11 +89,15 @@ function DayBlock({ day: d, data, habits, now, open }: { day: Day; data: MomentD
   )
 }
 
-function Calendar({ month, setMonth, days, data, habits, now, pick }: { month: string; setMonth: (m: string) => void; days: Day[]; data: MomentData; habits: Habit[]; now: string; pick: (d: string) => void }) {
+function Calendar({ month, setMonth, days, data, habits, now, filtered, pick }: { month: string; setMonth: (m: string) => void; days: Day[]; data: MomentData; habits: Habit[]; now: string; filtered: boolean; pick: (d: string) => void }) {
   const byDate = new Map(days.map(d => [d.date, d]))
   const moments = days.flatMap(d => d.moments)
   const grid = monthGrid(month)
   const own = grid.filter(d => d.slice(0, 7) === month)
+  const listened = useMusic(own[0], own.at(-1)!, 'calendar')
+  // A search looks for entries, so music would only be in the way.
+  const music = filtered ? undefined : listened?.days
+  const played = musicSummary([...music?.values() ?? []]).plays
   const totals = logTotals(own.flatMap(d => byDate.get(d)?.logs ?? []), habits)
   const count = moments.filter(m => own.some(d => covers(m, d))).length
   const typeOf = (m: Moment) => data.types.find(t => t.id === m.type_id)
@@ -100,10 +106,11 @@ function Calendar({ month, setMonth, days, data, habits, now, pick }: { month: s
       <div className="head"><button aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
         <h2>{format(month + '-01', { month: 'long', year: 'numeric' })}</h2>
         <button aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}>›</button></div>
-      {(totals.length > 0 || count > 0) && <ul className="cal-totals" aria-label="This month in total">
+      {(totals.length > 0 || count > 0 || played > 0) && <ul className="cal-totals" aria-label="This month in total">
         {totals.map(({ habit: h, days: n, total }) => <li key={h.id} className={`c-${h.color}`}><span className="cal-mark" aria-hidden>{h.icon}</span>
           <span>{h.name} <b>{n} {n === 1 ? 'day' : 'days'}</b>{total > 0 && `, ${num(total)} ${h.unit}`}</span></li>)}
-        {count > 0 && <li><b>{count} {count === 1 ? 'moment' : 'moments'}</b></li>}</ul>}
+        {count > 0 && <li><b>{count} {count === 1 ? 'moment' : 'moments'}</b></li>}
+        {played > 0 && <li><span>🎧 <b>{songs(played)}</b></span></li>}</ul>}
       <div className="month-grid">
         {grid.slice(0, 7).map(d => <span key={d} className="weekday">{format(d, { weekday: 'short' })}</span>)}
         {grid.map(d => {
@@ -111,9 +118,10 @@ function Calendar({ month, setMonth, days, data, habits, now, pick }: { month: s
           const day = byDate.get(d), e = day?.entry, here = moments.filter(m => covers(m, d))
           const pictured = here.map(m => coverOf(m, data.photos.get(m.id) ?? [])).find(Boolean)
           const done = logTotals(day?.logs ?? [], habits).map(t => t.habit)
+          const heard = musicSummary(music?.has(d) ? [music.get(d)!] : [])
           const mood = e?.mood ? moods[e.mood - 1] : null
           const active = here.length || e || done.length || day?.decisions.length
-          const label = [friendly(d, now), ...here.map(m => m.title), mood?.[1], e?.best, ...done.map(h => h.name), ...(day?.decisions ?? []).map(x => `Decided: ${x.title}`)]
+          const label = [friendly(d, now), ...here.map(m => m.title), mood?.[1], e?.best, ...done.map(h => h.name), ...(day?.decisions ?? []).map(x => `Decided: ${x.title}`), heard.plays > 0 && `${songs(heard.plays)}, mostly ${heard.artists[0].name}`]
           return (
             <button key={d} disabled={d > now && !here.length} className={`date${pictured ? ' pictured' : ''}${active ? ' active' : ''}${d === now ? ' now' : ''}`}
               aria-label={label.filter(Boolean).join(', ')} onClick={() => pick(d)}>
@@ -123,10 +131,12 @@ function Calendar({ month, setMonth, days, data, habits, now, pick }: { month: s
                 {here.length > 3 && <small>+{here.length - 3}</small>}</span>}
               {e?.best && <span className="cal-text">{e.best}</span>}
               {day?.decisions.map(x => <span key={x.id} className="cal-text">Decided: {x.title}</span>)}
+              {heard.plays > 0 && <span className="cal-music">🎧 {heard.plays} · {heard.artists[0].name}</span>}
               {done.length > 0 && <span className="cal-marks">{done.map(h => <span key={h.id} title={h.name} className={`cal-mark c-${h.color}`}>{h.icon}</span>)}</span>}
             </button>)
         })}
       </div>
+      {played > 0 && <MusicCredit />}
     </section>
   )
 }
@@ -138,6 +148,7 @@ function DaySheet({ date, now, data, logs, habits, onClose }: { date: string; no
       {here.map(m => <MomentCard key={m.id} moment={m} data={data} />)}
       <div className="row"><button onClick={() => newMoment(date)}>Add moment</button></div>
       <Marks logs={logs} habits={habits} />
+      <MusicOfDay date={date} />
       {date <= now && <DayCard key={date} date={date} />}
     </Sheet>
   )

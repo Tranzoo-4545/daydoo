@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { useEffect, useSyncExternalStore } from 'react'
 import { getMeta, pendingCount, setMeta, setOnWrite, wipe } from './db'
 import { syncOnce } from './sync'
+import { pruneMusic } from './lastfm'
 
 // Both values are public by design. Row Level Security in the database protects the data.
 export const supabase = createClient(
@@ -81,6 +82,7 @@ export async function logout() {
 export function useAutoSync() {
   useEffect(() => {
     setOnWrite(schedule)
+    pruneMusic()
     const { data } = supabase.auth.onAuthStateChange(event => {
       // The login expired or was revoked. Data on this device is kept for the next login.
       if (event === 'SIGNED_OUT' && !leaving) { localStorage.removeItem('user'); set({ user: null }) }
